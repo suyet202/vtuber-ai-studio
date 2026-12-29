@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+config.yaml
+credentials/
+data/
+data_ssd/
+sources/local/*.mp4
+sources/local/*.mkv
+sources/local/*.mov
+sources/local/*.webm
+sources/local/*.flv
+vtuber-ai-studio.zip

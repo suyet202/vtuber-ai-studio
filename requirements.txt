@@ -1,0 +1,32 @@
+# Core web & API
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+pyyaml>=6.0.2
+httpx>=0.27.0
+requests>=2.32.0
+pydantic>=2.9.0
+
+# Video / YouTube download & lightweight vision
+yt-dlp>=2025.1.15
+numpy>=1.26.4,<2.2.0
+opencv-python-headless>=4.10.0.84
+
+# Vietnamese Speech-to-Text + lightweight CUDA 12 / cuDNN 9 DLLs for GTX 1660 (saves ~5.2GB vs PyTorch)
+faster-whisper>=1.1.0
+nvidia-cublas-cu12>=12.4.0; platform_system == "Windows"
+nvidia-cudnn-cu12>=9.1.0; platform_system == "Windows"
+
+# Cloud Teacher LLM SDK (Google Gemini Interactions API -> teaches Local Ollama)
+google-genai>=3.8.0
+
+# Discord remote approval & control bot
+discord.py>=2.4.0
+
+# Multi-platform uploaders (YouTube API v3)
+google-api-python-client>=2.149.0
+google-auth-oauthlib>=1.2.1
+google-auth-httplib2>=0.2.0
+
+# System monitoring (check OBS running / RAM / Dual Disks)
+psutil>=6.0.0

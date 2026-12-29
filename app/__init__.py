@@ -1,0 +1,1 @@
+"""VTuber AI Studio package."""

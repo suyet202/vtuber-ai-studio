@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VTuber AI Studio v1.2 — 1-Click Tự Động Cắt Clip &amp; Đăng Đa Nền Tảng</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --card2: #1a2338;
+      --border: #273352;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #8b5cf6;
+      --accent2: #06b6d4;
+      --green: #10b981;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.55; }
+    header {
+      background: linear-gradient(135deg, #161d31, #1e1638);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+    .brand h1 { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .brand p { font-size: 13px; color: var(--muted); }
+    .top-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    button, .btn-link {
+      border: none; border-radius: 9px; padding: 10px 15px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: 0.15s ease; color: #fff; background: var(--accent);
+      text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    button:hover, .btn-link:hover { filter: brightness(1.12); }
+    button.secondary, .btn-link.secondary { background: var(--card2); border: 1px solid var(--border); color: var(--text); }
+    button.approve, .btn-link.approve { background: var(--green); }
+    button.reject { background: var(--red); }
+    button.warn { background: var(--yellow); color: #111827; }
+    main { max-width: 1380px; margin: 18px auto; padding: 0 18px 48px; }
+    .pause-banner {
+      display: none; background: rgba(245, 158, 11, 0.16); border: 1px solid var(--yellow);
+      color: #fde68a; border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; font-weight: 600;
+    }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .stat-val { font-size: 21px; font-weight: 700; margin-top: 4px; }
+    .sub-text { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .bar-wrap { height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-top: 7px; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); transition: width 0.3s; }
+    .bar-fill.warn { background: var(--yellow); }
+    .bar-fill.danger { background: var(--red); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    .tab {
+      padding: 10px 15px; border-radius: 10px; background: var(--card); border: 1px solid var(--border);
+      color: var(--muted); font-weight: 600; cursor: pointer; font-size: 13px;
+    }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .tab.wizard-tab { border-color: var(--accent2); color: #67e8f9; }
+    .tab.wizard-tab.active { background: linear-gradient(135deg, #0891b2, #8b5cf6); color: #fff; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .wizard-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+    .step-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 15px; padding: 18px;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .step-num {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700;
+      color: #67e8f9; text-transform: uppercase;
+    }
+    .hint-box {
+      background: var(--card2); border: 1px dashed var(--border); border-radius: 10px;
+      padding: 10px 12px; font-size: 12.5px; color: #cbd5e1;
+    }
+    .clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+    .clip-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+    .clip-video { background: #000; width: 100%; max-height: 360px; object-fit: contain; }
+    .clip-body { padding: 14px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700;
+      background: rgba(139, 92, 246, 0.2); color: #c4b5fd;
+    }
+    .badge.horiz { background: rgba(6, 182, 212, 0.2); color: #67e8f9; }
+    .badge.ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .badge.err { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .badge.warn { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+    input[type="text"], input[type="password"], input[type="number"], input[type="file"], textarea, select {
+      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card2); color: var(--text); font-size: 13px;
+    }
+    textarea { resize: vertical; min-height: 85px; }
+    .btn-row { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+    .btn-row button { flex: 1; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(275px, 1fr)); gap: 14px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 13px; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+    .log-box {
+      background: #070a12; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; max-height: 440px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px;
+    }
+    .log-line { padding: 4px 0; border-bottom: 1px solid #131a2a; }
+    .pill { padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; margin-right: 6px; }
+    .pill.INFO { background: #1e3a5f; color: #7dd3fc; }
+    .pill.WARNING { background: #5c3d0e; color: #fcd34d; }
+    .pill.ERROR { background: #5c1919; color: #fca5a5; }
+    code { background: #1e293b; padding: 2px 6px; border-radius: 5px; font-size: 12px; color: #93c5fd; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #1e293b; border: 1px solid var(--accent);
+      color: #fff; padding: 12px 18px; border-radius: 10px; display: none; z-index: 2000; font-size: 13px; max-width: 420px;
+    }
+    /* Modal styles for Reject Reason & Remote PIN */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 7, 15, 0.8);
+      display: none; align-items: center; justify-content: center; z-index: 1500; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      max-width: 520px; width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .reason-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      background: var(--card2); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 12px; border-radius: 99px; font-size: 12.5px; cursor: pointer;
+    }
+    .chip.selected { background: var(--red); border-color: var(--red); color: #fff; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>✨ VTuber AI Studio <span class="badge ok">v1.2 • 1-Click Cho Người Không Biết Code</span></h1>
+      <p>Tách ổ SSD C: + HDD D: • Đủ 5 clip chưa đăng tự nghỉ • API Cloud dạy ngược Local GTX 1660</p>
+    </div>
+    <div class="top-actions">
+      <button onclick="triggerScan()">▶ Quét nguồn &amp; Chạy ngay</button>
+      <button class="secondary" onclick="runTeacherCoaching()">🎓 Nhờ API dạy thêm Local</button>
+      <button class="secondary" onclick="runCleanup()">🧹 Dọn file tạm</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="queue-pause-banner" class="pause-banner"></div>
+
+    <div class="stats-grid">
+      <div class="card">
+        <div class="stat-label">Trạng thái AI 24/7</div>
+        <div class="stat-val" id="st-state">Đang tải...</div>
+        <div class="sub-text" id="st-job">-</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Hàng chờ chưa đăng (Đủ 5 tự tạm nghỉ)</div>
+        <div class="stat-val" id="st-pending">0 / 5</div>
+        <div class="bar-wrap"><div class="bar-fill" id="st-queue-bar" style="width:0%"></div></div>
+        <div class="sub-text" id="st-published">Đã đăng: 0 clip</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Ổ Video HDD (≤ 80%) &amp; Ổ SSD Hệ thống</div>
+        <div class="stat-val" id="st-disk">-</div>
+        <div class="bar-wrap"><div class="bar-fill" id="st-disk-bar" style="width:0%"></div></div>
+        <div class="sub-text" id="st-disk-sub">-</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Não AI Kết Hợp &amp; Phần cứng GTX 1660</div>
+        <div class="stat-val" id="st-brain">-</div>
+        <div class="sub-text" id="st-hw-sub">-</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab wizard-tab" id="tabbtn-wizard" onclick="switchTab('wizard', this)">🪄 Cài đặt 1-Click (Dễ nhất)</div>
+      <div class="tab active" id="tabbtn-approval" onclick="switchTab('approval', this)">🎬 Chờ duyệt (Đăng / Không đăng)</div>
+      <div class="tab" onclick="switchTab('published', this)">📊 Đã đăng &amp; Lịch sử từ chối</div>
+      <div class="tab" onclick="switchTab('assets', this)">🎭 Kho Meme &amp; SFX</div>
+      <div class="tab" onclick="switchTab('learning', this)">🧠 Tự học &amp; Giáo án API</div>
+      <div class="tab" onclick="switchTab('sources', this)">📁 Nguồn Video</div>
+      <div class="tab" onclick="switchTab('settings', this)">⚙️ Cài đặt chi tiết</div>
+      <div class="tab" onclick="switchTab('logs', this)">📜 Nhật ký</div>
+    </div>
+
+    <!-- 1-Click Wizard Tab (Zero Code Required!) -->
+    <section id="tab-wizard" class="panel">
+      <div class="card" style="margin-bottom: 16px; background: linear-gradient(135deg, #131c31, #1d1635);">
+        <h3 style="margin-bottom: 6px;">🪄 Trợ Lý Cài Đặt 1-Click — Không Cần Biết Code, Không Cần Sửa File!</h3>
+        <p class="sub-text" style="font-size: 13px; color: #cbd5e1;">
+          Bạn chỉ cần bấm lần lượt 3 khung bên dưới. Phần mềm tự điền cấu hình, tự tạo kênh Discord và tự tách ổ <b>SSD C: (chạy AI nhanh)</b> + <b>HDD D: (lưu video 1TB)</b> cho bạn!
+        </p>
+      </div>
+
+      <div class="wizard-steps">
+        <!-- Step 1: YouTube Channel -->
+        <div class="step-card">
+          <div class="step-num">📺 BƯỚC 1 / 3 • KÊNH YOUTUBE NGUỒN <span id="wiz-badge-yt" class="badge">Chưa điền</span></div>
+          <h3>Dán link kênh YouTube của bạn</h3>
+          <p class="sub-text">Mỗi khi bạn tắt livestream xong, máy phụ sẽ tự tải VOD về cắt thành Shorts 9:16 &amp; Highlight 16:9 (hoặc bạn thả file vào ổ D:).</p>
+          <input type="text" id="wiz-yt-url" placeholder="VD: https://www.youtube.com/@TenKenhCuaBan" />
+          <button onclick="wizardSaveYoutubeChannel()">💾 Lưu kênh YouTube của tôi</button>
+        </div>
+
+        <!-- Step 2: 1-Click Gemini API -->
+        <div class="step-card">
+          <div class="step-num">🧠 BƯỚC 2 / 3 • 1-CLICK LẤY API DẠY NGƯỢC LOCAL <span id="wiz-badge-api" class="badge">Tùy chọn khuyên dùng</span></div>
+          <h3>Kết nối AI Google Gemini miễn phí</h3>
+          <div class="hint-box">
+            1️⃣ Bấm nút <b>Mở trang lấy mã</b> bên dưới (đăng nhập Google nếu được hỏi).<br/>
+            2️⃣ Bấm nút xanh <b>Create API key</b> → bấm <b>Copy</b>.<br/>
+            3️⃣ Quay lại đây bấm <b>Tự động Dán &amp; Kết nối</b> là xong!
+          </div>
+          <a class="btn-link secondary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">🔑 1. Mở trang lấy mã Gemini API</a>
+          <div style="display:flex; gap:8px;">
+            <input type="password" id="wiz-gemini-key" placeholder="Hoặc dán mã AIza... vào đây" />
+            <button class="approve" onclick="wizardPasteAndConnectGemini()" style="white-space:nowrap;">📋 2. Tự Dán &amp; Kết nối</button>
+          </div>
+          <div id="wiz-gemini-msg" class="sub-text"></div>
+        </div>
+
+        <!-- Step 3: 1-Click Discord Bot & Auto Channel Creation -->
+        <div class="step-card">
+          <div class="step-num">🤖 BƯỚC 3 / 3 • 1-CLICK TẠO BOT NHẮN DISCORD <span id="wiz-badge-dc" class="badge">Điều khiển từ xa</span></div>
+          <h3>Tự tạo Bot &amp; Tự mở kênh duyệt trên điện thoại</h3>
+          <div class="hint-box">
+            1️⃣ Bấm nút mở trang Discord → đặt đại 1 cái tên (<b>ảnh &amp; tên sửa lúc nào cũng được</b>).<br/>
+            2️⃣ Vào mục <b>Bot</b> (cột trái): bật công tắc <b>Message Content Intent</b>, rồi bấm <b>Reset Token → Copy</b>.<br/>
+            3️⃣ Bấm <b>Tự Dán Token</b> bên dưới — phần mềm sẽ tự tạo nút mời Bot và <b>tự lập kênh #duyet-video-ai</b> cho bạn (không cần tìm ID kênh!).
+          </div>
+          <a class="btn-link secondary" href="https://discord.com/developers/applications?new_application=true" target="_blank" rel="noopener">🤖 1. Mở trang tạo Bot Discord mới</a>
+          <div style="display:flex; gap:8px;">
+            <input type="password" id="wiz-dc-token" placeholder="Token Bot Discord..." />
+            <button onclick="wizardPasteDiscordToken()" style="white-space:nowrap;">📋 2. Tự Dán Token</button>
+          </div>
+          <div id="wiz-dc-step2" style="display:none; flex-direction:column; gap:8px; margin-top:4px;">
+            <a id="wiz-dc-invite-btn" class="btn-link approve" href="#" target="_blank" rel="noopener">➕ 3. Bấm mời Bot vào Server Discord của bạn</a>
+            <button class="warn" onclick="wizardAutoCreateDiscordChannels()">✨ 4. Mời xong bấm đây: Tự tạo kênh #duyet-video-ai &amp; Bật Bot!</button>
+          </div>
+          <div id="wiz-dc-msg" class="sub-text"></div>
+        </div>
+
+        <!-- Step 4: Remote Control & YouTube Auto-Upload -->
+        <div class="step-card">
+          <div class="step-num">🌐 ĐIỀU KHIỂN MÁY PHỤ Ở XA &amp; ĐĂNG YOUTUBE</div>
+          <h3>Mở link điều khiển xuyên mạng (không cần chung Wi-Fi)</h3>
+          <p class="sub-text">Khi đặt máy phụ ở nơi khác: ngoài việc duyệt trực tiếp trên Discord, bạn bấm 1 nút bên dưới để lấy link Web từ xa (link cũng tự gửi vào Discord cho bạn).</p>
+          <button class="secondary" onclick="startRemoteTunnel()">🌐 Mở Link Web Điều Khiển Từ Xa Ngay</button>
+          <div id="wiz-tunnel-url" class="sub-text" style="word-break: break-all; color: #6ee7b7;"></div>
+          <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;" />
+          <label class="sub-text">Tự đăng YouTube (kéo file <code>client_secrets.json</code> nếu muốn máy tự đăng thẳng, hoặc để trống nếu muốn tải file về tự đăng):</label>
+          <div style="display:flex; gap:8px;">
+            <input type="file" id="wiz-yt-secret-file" accept=".json" />
+            <button class="secondary" onclick="wizardUploadYoutubeSecret()" style="white-space:nowrap;">📤 Nạp &amp; Đăng nhập YT</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Approval Tab -->
+    <section id="tab-approval" class="panel active">
+      <div id="approval-list" class="clip-grid"></div>
+    </section>
+
+    <!-- Published & Rejected History Tab -->
+    <section id="tab-published" class="panel">
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>Loại</th><th>Tiêu đề</th><th>Trạng thái</th><th>Lý do từ chối / Ghi chú</th><th>View YT</th><th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="published-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Assets (Meme & SFX) Tab with Remote Browser Upload -->
+    <section id="tab-assets" class="panel">
+      <div class="card" style="margin-bottom: 16px;">
+        <h3 style="margin-bottom: 8px;">📤 Tải Meme / Sound FX / Logo lên máy phụ ngay trên trình duyệt (Không cần chép USB!)</h3>
+        <div class="form-grid" style="align-items: end;">
+          <div class="field">
+            <label>Loại nguyên liệu</label>
+            <select id="up-asset-kind">
+              <option value="meme">🎬 Video / GIF Meme (thêm chữ green vào tên để tự xóa phông xanh)</option>
+              <option value="sfx">🔊 Hiệu ứng âm thanh Sound FX (.mp3, .wav)</option>
+              <option value="logo">🖼️ Logo Watermark góc video (PNG nền trong suốt)</option>
+              <option value="intro">▶️ Video Intro mở đầu cho Video dài 16:9</option>
+              <option value="outro">⏹️ Video Outro kết thúc cho Video dài 16:9</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Cảm xúc (Dành cho Meme / Sound FX)</label>
+            <select id="up-asset-mood">
+              <option value="funny">😂 Hài hước (Funny)</option>
+              <option value="shock">😱 Giật mình / Bất ngờ (Shock)</option>
+              <option value="fail">💀 Thua game / Quê độ (Fail)</option>
+              <option value="hype">🔥 Chiến thắng / Cháy (Hype)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Chọn file trên máy tính của bạn</label>
+            <input type="file" id="up-asset-file" />
+          </div>
+          <div>
+            <button class="approve" onclick="uploadRemoteAsset()" style="width:100%;">⬆️ Tải lên kho máy phụ</button>
+          </div>
+        </div>
+        <p class="sub-text" style="margin-top: 10px;">
+          Đang lưu trên ổ dữ liệu máy phụ tại: <code id="assets-root-path">assets/</code> • Meme: <b id="as-memes-count">0</b> • SFX: <b id="as-sfx-count">0</b> • Phụ kiện: <b id="as-extras">-</b>
+        </p>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom: 10px;">📂 Danh sách Meme &amp; Sound FX hiện có</h3>
+        <table>
+          <thead><tr><th>Nhóm cảm xúc</th><th>Video / GIF Meme</th><th>Âm thanh Sound FX</th></tr></thead>
+          <tbody id="assets-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Learning & Cloud-Teacher Lessons Tab -->
+    <section id="tab-learning" class="panel">
+      <div class="card" style="margin-bottom: 16px;">
+        <h3 style="margin-bottom: 8px;">➕ Dán Video YouTube mẫu bạn thích để AI bắt chước phong cách</h3>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <input type="text" id="ref-url-input" style="flex:1; min-width:240px;" placeholder="https://www.youtube.com/shorts/..." />
+          <button onclick="addReference()">🧠 Học video mẫu này</button>
+          <button class="approve" onclick="runTeacherCoaching()">🎓 Nhờ API Cloud chấm bài &amp; dạy Local ngay</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <h3 style="margin-bottom: 8px;">📖 Quy tắc biên tập AI đang áp dụng (Tự học từ lượt View &amp; Lý do bạn từ chối)</h3>
+        <p id="style-summary" style="white-space: pre-wrap; color: #e2e8f0; margin-bottom: 12px;"></p>
+        <div class="form-grid">
+          <div>
+            <strong style="color: var(--green);">✅ Kiểu mở đầu / Tiêu đề ưu tiên:</strong>
+            <ul id="style-hooks" style="margin: 6px 0 0 18px; font-size: 13px;"></ul>
+          </div>
+          <div>
+            <strong style="color: var(--red);">🚫 Các lỗi AI đã nhớ để TRÁNH LẶP LẠI:</strong>
+            <ul id="style-avoid" style="margin: 6px 0 0 18px; font-size: 13px;"></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <h3 style="margin-bottom: 10px;">🎓 Kho Giáo Án "API Cloud Dạy Ngược Local Ollama"</h3>
+        <table>
+          <thead><tr><th>Nguồn bài học</th><th>Loại</th><th>Lời dặn của Đạo diễn Cloud cho AI Local</th></tr></thead>
+          <tbody id="teacher-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom: 10px;">🎥 Danh sách Video mẫu đã phân tích</h3>
+        <table>
+          <thead><tr><th>Tiêu đề</th><th>Lượt xem</th><th>Thời lượng</th><th>Trạng thái</th><th>Bài học rút ra</th><th></th></tr></thead>
+          <tbody id="ref-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Sources Tab -->
+    <section id="tab-sources" class="panel">
+      <div class="card" style="margin-bottom: 16px;">
+        <h3 style="margin-bottom: 8px;">🎬 Gửi 1 link Livestream / Video YouTube lẻ cần cắt clip ngay từ xa</h3>
+        <div style="display:flex; gap:10px;">
+          <input type="text" id="manual-vod-url" placeholder="https://www.youtube.com/watch?v=..." />
+          <button onclick="addManualVodUrl()" style="white-space:nowrap;">➕ Xếp hàng cắt video này</button>
+        </div>
+        <p class="sub-text" style="margin-top: 8px;">
+          💡 Thư mục thả video trực tiếp trên máy phụ: <code id="local-dir-code">D:/VTuberAIStudio_Data/sources_local</code> (không tự xóa file gốc của bạn).
+        </p>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>ID</th><th>Nguồn</th><th>Tên video</th><th>Thời lượng</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
+          <tbody id="sources-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Settings Tab -->
+    <section id="tab-settings" class="panel">
+      <div class="card">
+        <h3 style="margin-bottom: 14px;">⚙️ Cấu hình dễ hiểu (Mọi thông số phần cứng GTX 1660 đã tự tối ưu sẵn!)</h3>
+        <div class="form-grid">
+          <div class="field">
+            <label>⏸️ Số video chưa đăng tối đa trước khi AI tạm nghỉ</label>
+            <input type="number" id="cfg-max-unpub" min="1" max="50" step="1" />
+          </div>
+          <div class="field">
+            <label>💾 Giới hạn sử dụng ổ cứng Video tối đa (%)</label>
+            <input type="number" id="cfg-max-disk" min="40" max="90" step="1" />
+          </div>
+          <div class="field">
+            <label>📺 Link kênh YouTube tự canh sau khi tắt live</label>
+            <input type="text" id="cfg-yt-url" placeholder="https://www.youtube.com/@TenKenhCuaBan" />
+          </div>
+          <div class="field">
+            <label>🧠 Chế độ Bộ Não AI</label>
+            <select id="cfg-llm-mode">
+              <option value="hybrid_teacher">🎓 Kết hợp: API Cloud làm mẫu &amp; dạy ngược Local chạy miễn phí (Khuyên dùng)</option>
+              <option value="cloud_first">⚡ Ưu tiên API Cloud (Siêu nhanh 4s, 0 tốn VRAM, mất mạng tự về Local)</option>
+              <option value="local_only">🏠 100% Local Ollama miễn phí (Vẫn dùng giáo án đã học)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>📱 Kiểu dựng Video Dọc 9:16</label>
+            <select id="cfg-vert-layout">
+              <option value="smart_anime_split">Thông minh (Dò mặt Anime chia đôi, tự lùi nền mờ nếu khuất mặt)</option>
+              <option value="blur_framed">Khung 16:9 trên nền mờ động (Không bao giờ mất mặt avatar)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>🎙️ Từ điển tên VTuber / từ lóng để phụ đề không viết sai tên bạn</label>
+            <input type="text" id="cfg-whisper-prompt" placeholder="VD: Livestream của Miu VTuber, Valorant, tấu hài..." />
+          </div>
+          <div class="field">
+            <label>💿 Thư mục lưu Video &amp; File tạm (Ưu tiên ổ HDD 1TB D:)</label>
+            <input type="text" id="cfg-data-dir" />
+          </div>
+          <div class="field">
+            <label>🔒 Mã PIN bảo vệ khi mở Web từ xa (để trống nếu không đổi)</label>
+            <input type="password" id="cfg-pin" placeholder="Nhập PIN mới (hoặc gõ __CLEAR__ để tắt PIN)" />
+          </div>
+        </div>
+
+        <div class="field" style="margin-top: 14px;">
+          <label>🔗 Các link mạng xã hội tự gắn vào cuối bài đăng</label>
+          <textarea id="cfg-desc-links" style="min-height: 100px;"></textarea>
+        </div>
+
+        <div class="form-grid" style="margin-top: 14px;">
+          <div>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-local" /> Quét video thả sẵn trên máy phụ</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-yt-watch" /> Tự tải VOD YouTube khi buổi live kết thúc</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-create-v" /> Tự tạo Video Dọc 9:16 (Shorts / Reels / TikTok)</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-create-h" /> Tự tạo Video Dài 16:9 (YouTube &amp; Facebook)</label>
+          </div>
+          <div>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-memes" /> Tự động chèn Video/GIF Meme lúc cao trào</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-sfx" /> Tự động chèn hiệu ứng âm thanh Sound FX</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-wm" /> Tự gắn Logo kênh góc phải</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-io" /> Tự ghép Intro / Outro vào Video Dài 16:9</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-tunnel-boot" /> Tự mở link Web từ xa &amp; gửi vào Discord mỗi khi bật máy phụ</label>
+          </div>
+        </div>
+
+        <details style="margin-top: 16px; background: var(--card2); padding: 12px; border-radius: 10px;">
+          <summary style="cursor:pointer; font-size:13px; color:var(--muted); font-weight:600;">🛠️ Tùy chọn kỹ thuật nâng cao (AI đã tự tối ưu cho i5-9400F + GTX 1660 — không cần chỉnh)</summary>
+          <div class="form-grid" style="margin-top: 12px;">
+            <div class="field">
+              <label>Model Ollama Local (Vừa khít 6GB VRAM)</label>
+              <input type="text" id="cfg-ollama" />
+            </div>
+            <div class="field">
+              <label>Độ lớn Faster-Whisper (`int8_float32` chuẩn GTX 1660)</label>
+              <select id="cfg-whisper">
+                <option value="medium">medium (~2.1GB VRAM — Chuẩn tiếng Việt tốt nhất)</option>
+                <option value="small">small (~1.1GB VRAM — Nhanh nhất)</option>
+                <option value="large-v3-turbo">large-v3-turbo (~2.6GB VRAM)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Thư mục thả video nguồn (ổ HDD D:)</label>
+              <input type="text" id="cfg-local-dir" />
+            </div>
+            <div class="field">
+              <label>Thư mục kho Meme &amp; SFX (ổ HDD D:)</label>
+              <input type="text" id="cfg-assets-dir" />
+            </div>
+          </div>
+          <label class="checkbox-row" style="margin-top:10px;"><input type="checkbox" id="cfg-pause-obs" /> Tạm dừng AI khi phát hiện OBS đang mở trên cùng máy này</label>
+        </details>
+
+        <div style="margin-top: 16px;">
+          <button class="approve" onclick="saveSettings()">💾 Lưu toàn bộ cài đặt</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Logs Tab -->
+    <section id="tab-logs" class="panel">
+      <div class="log-box" id="logs-box"></div>
+    </section>
+  </main>
+
+  <!-- Reject Reason Modal -->
+  <div id="reject-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3>❌ Vì sao bạn không đăng clip #<span id="rej-clip-id"></span>?</h3>
+      <p class="sub-text">Chọn nhanh 1 lý do (hoặc gõ lời dặn riêng) để AI nhớ và không cắt kiểu này ở buổi live sau:</p>
+      <div class="reason-chips" id="rej-chips">
+        <span class="chip" onclick="pickReasonChip(this, 'Đoạn này nhạt, nói chuyện bình thường chưa đủ cao trào')">🥱 Đoạn nhạt / thiếu cao trào</span>
+        <span class="chip" onclick="pickReasonChip(this, 'Điểm cắt bị cụt câu nói hoặc vào quá trễ / kết thúc quá sớm')">✂️ Cắt cụt câu / sai nhịp</span>
+        <span class="chip" onclick="pickReasonChip(this, 'Đoạn này đang AFK, chỉnh mic hoặc màn hình chờ')">💤 Đang AFK / màn hình chờ</span>
+        <span class="chip" onclick="pickReasonChip(this, 'Tiêu đề hoặc câu mở đầu 3 giây đầu chưa hấp dẫn')">🏷️ Tiêu đề / mở đầu chưa cuốn</span>
+        <span class="chip" onclick="pickReasonChip(this, 'Phụ đề hoặc hiệu ứng Meme / Sound FX chèn chưa hợp')">🔊 Phụ đề / Meme chưa khớp</span>
+      </div>
+      <textarea id="rej-custom-text" placeholder="Hoặc gõ cụ thể hơn để dạy AI (VD: Đừng cắt lúc mình đang đọc donate cảm ơn cuối buổi)..."></textarea>
+      <div class="btn-row">
+        <button class="secondary" onclick="closeRejectModal()">Hủy</button>
+        <button class="reject" onclick="confirmRejectClip()">🗑️ Xác nhận Không đăng &amp; Dạy AI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Remote PIN Modal -->
+  <div id="pin-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3>🔒 Nhập Mã PIN Điều Khiển Từ Xa</h3>
+      <p class="sub-text">Máy phụ đang bật mã PIN bảo vệ. Hãy nhập mã PIN của bạn để vào bảng điều khiển:</p>
+      <input type="password" id="pin-login-input" placeholder="Nhập mã PIN..." />
+      <button onclick="submitPinLogin()">Mở khóa Studio</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let settingsLoaded = false;
+    let firstLoadDone = false;
+    let activeRejectClipId = null;
+
+    function getStoredToken() {
+      return localStorage.getItem('vtuber_studio_pin') || '';
+    }
+
+    function videoUrlWithAuth(clipId) {
+      const tk = getStoredToken();
+      return tk ? `/api/clips/${clipId}/video?token=${encodeURIComponent(tk)}` : `/api/clips/${clipId}/video`;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 4200);
+    }
+
+    function switchTab(name, el) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      if (el) el.classList.add('active');
+      const panel = document.getElementById('tab-' + name);
+      if (panel) panel.classList.add('active');
+    }
+
+    async function api(url, opts = {}) {
+      const headers = { ...(opts.headers || {}) };
+      if (!(opts.body instanceof FormData) && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
+      }
+      const tk = getStoredToken();
+      if (tk) headers['X-Studio-Token'] = tk;
+
+      const r = await fetch(url, { ...opts, headers });
+      if (r.status === 401) {
+        document.getElementById('pin-modal').classList.add('open');
+        throw new Error('Cần mã PIN truy cập');
+      }
+      if (!r.ok) {
+        let errMsg = r.statusText;
+        try {
+          const j = await r.json();
+          errMsg = j.detail || j.message || JSON.stringify(j);
+        } catch (_) {
+          errMsg = await r.text();
+        }
+        throw new Error(errMsg);
+      }
+      return r.json();
+    }
+
+    async function submitPinLogin() {
+      const v = document.getElementById('pin-login-input').value.trim();
+      localStorage.setItem('vtuber_studio_pin', v);
+      const chk = await fetch('/api/auth/check', { headers: { 'X-Studio-Token': v } }).then(r => r.json());
+      if (chk.authenticated) {
+        document.getElementById('pin-modal').classList.remove('open');
+        settingsLoaded = false;
+        loadAll();
+      } else {
+        showToast('❌ Mã PIN chưa đúng!');
+      }
+    }
+
+    async function loadAll() {
+      try {
+        const [st, clips, sources, learning, assets, logs] = await Promise.all([
+          api('/api/status'),
+          api('/api/clips'),
+          api('/api/sources'),
+          api('/api/learning'),
+          api('/api/assets'),
+          api('/api/logs'),
+        ]);
+        renderStatus(st);
+        renderClips(clips, st.queue);
+        renderSources(sources);
+        renderLearning(learning);
+        renderAssets(assets);
+        renderLogs(logs);
+
+        if (!firstLoadDone) {
+          firstLoadDone = true;
+          const urlParams = new URLSearchParams(window.location.search);
+          if (urlParams.get('setup') === '1' || (st.setup_checklist && st.setup_checklist.is_first_run)) {
+            switchTab('wizard', document.getElementById('tabbtn-wizard'));
+          }
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function renderStatus(st) {
+      const stateLabels = {
+        idle: '🟢 Đang chạy 24/7 (Canh tự động)',
+        paused_queue_full: '⏸️ Đủ 5 video chưa đăng (Tạm nghỉ)',
+        paused_obs: '⏸️ Tạm dừng vì OBS đang mở',
+        scanning_sources: '🔍 Đang quét livestream kết thúc',
+        downloading: '⬇️ Đang tải VOD về ổ dữ liệu',
+        analyzing_signals: '📈 Đang tìm đỉnh tiếng cười & chat',
+        transcribing: '🎙️ Faster-Whisper bóc phụ đề tiếng Việt',
+        llm_selecting: '🧠 AI chọn highlight & viết tiêu đề',
+        rendering_vertical: '📱 Đang dựng video dọc 9:16',
+        rendering_horizontal: '🖥️ Đang dựng video dài 16:9',
+        uploading: '🚀 Đang tự động đăng bài',
+        learning: '📚 Đang học video mẫu & rút kinh nghiệm'
+      };
+      document.getElementById('st-state').textContent = stateLabels[st.state] || st.state;
+      document.getElementById('st-job').textContent = st.current_job || 'Tự động làm việc 24/7 trừ khi tắt máy';
+
+      const q = st.queue || { unpublished_count: 0, max_unpublished: 5, is_full: false };
+      document.getElementById('st-pending').textContent = `${q.unpublished_count} / ${q.max_unpublished} video`;
+      const qPct = Math.min(100, (q.unpublished_count / Math.max(1, q.max_unpublished)) * 100);
+      const qBar = document.getElementById('st-queue-bar');
+      qBar.style.width = qPct + '%';
+      qBar.className = 'bar-fill ' + (q.is_full ? 'warn' : '');
+
+      const pBanner = document.getElementById('queue-pause-banner');
+      if (q.is_full) {
+        pBanner.style.display = 'block';
+        pBanner.textContent = `⏸️ Đã chạm mốc ${q.unpublished_count}/${q.max_unpublished} video chưa đăng — AI đang tạm dừng không cắt thêm VOD mới. Bạn chỉ cần bấm [✅ Đăng] hoặc [❌ Không đăng] bớt ít nhất 1 video bên dưới là AI tự động làm tiếp ngay!`;
+      } else {
+        pBanner.style.display = 'none';
+      }
+
+      const d = st.disk;
+      const ssd = st.dual_disk && st.dual_disk.ssd ? st.dual_disk.ssd : null;
+      document.getElementById('st-disk').textContent = `Ổ Video: ${d.used_percent}% / ${d.max_percent}%`;
+      const bar = document.getElementById('st-disk-bar');
+      bar.style.width = Math.min(100, d.used_percent) + '%';
+      bar.className = 'bar-fill ' + (d.used_percent >= d.max_percent ? 'danger' : d.used_percent >= d.max_percent - 10 ? 'warn' : '');
+      const ssdNote = (ssd && !(st.dual_disk && st.dual_disk.same_volume))
+        ? ` • Ổ SSD C:: ${ssd.used_percent}% (trống ${ssd.free_gb} GB)`
+        : '';
+      document.getElementById('st-disk-sub').textContent = `Trống ${d.free_gb}/${d.total_gb} GB${ssdNote}`;
+
+      const li = st.llm_info || {};
+      const modeMap = { hybrid_teacher: '🎓 API Dạy Local', cloud_first: '⚡ Cloud AI', local_only: '🏠 100% Local' };
+      document.getElementById('st-brain').textContent = `${modeMap[li.mode] || li.mode} (${li.teacher_examples_count || 0} bài mẫu)`;
+      document.getElementById('st-hw-sub').textContent = `NVENC: ${st.nvenc_enabled ? '✅ GTX 1660' : 'CPU x264'} • RAM ${st.ram_percent}% • Discord: ${st.discord_status && st.discord_status.online ? '🟢 Online' : (st.discord_status && st.discord_status.configured ? '⏳ Đang nối' : 'Chưa bật')}`;
+
+      // Update 1-Click Wizard Badges
+      if (st.setup_checklist) {
+        const bYt = document.getElementById('wiz-badge-yt');
+        bYt.textContent = st.setup_checklist.youtube_or_source ? '✅ Đã lưu' : 'Chưa điền';
+        bYt.className = 'badge ' + (st.setup_checklist.youtube_or_source ? 'ok' : '');
+
+        const bApi = document.getElementById('wiz-badge-api');
+        bApi.textContent = st.setup_checklist.gemini_api ? '✅ Đã kết nối' : 'Chưa nối';
+        bApi.className = 'badge ' + (st.setup_checklist.gemini_api ? 'ok' : '');
+
+        const bDc = document.getElementById('wiz-badge-dc');
+        bDc.textContent = st.setup_checklist.discord_bot ? '✅ Đã bật Bot' : 'Chưa nối';
+        bDc.className = 'badge ' + (st.setup_checklist.discord_bot ? 'ok' : '');
+      }
+      if (st.tunnel && st.tunnel.public_url) {
+        document.getElementById('wiz-tunnel-url').innerHTML = `🔗 Link điều khiển từ xa đang mở: <a href="${st.tunnel.public_url}" target="_blank" style="color:#6ee7b7;">${st.tunnel.public_url}</a>`;
+      }
+
+      if (!settingsLoaded && st.settings) {
+        settingsLoaded = true;
+        const s = st.settings;
+        document.getElementById('wiz-yt-url').value = s.youtube_channel_url || '';
+        document.getElementById('cfg-yt-url').value = s.youtube_channel_url || '';
+        document.getElementById('cfg-max-disk').value = s.max_disk_usage_percent || 80;
+        document.getElementById('cfg-max-unpub').value = s.max_unpublished_clips || 5;
+        document.getElementById('cfg-vert-layout').value = s.vertical_layout_mode || 'smart_anime_split';
+        document.getElementById('cfg-llm-mode').value = s.llm_mode || 'hybrid_teacher';
+        document.getElementById('cfg-ollama').value = s.ollama_model || 'qwen2.5:7b-instruct-q3_K_M';
+        document.getElementById('cfg-whisper').value = s.whisper_model_size || 'medium';
+        document.getElementById('cfg-whisper-prompt').value = s.whisper_initial_prompt || '';
+        document.getElementById('cfg-data-dir').value = s.data_dir || 'D:/VTuberAIStudio_Data';
+        document.getElementById('cfg-local-dir').value = s.local_source_dir || 'D:/VTuberAIStudio_Data/sources_local';
+        document.getElementById('cfg-assets-dir').value = s.assets_root_dir || 'D:/VTuberAIStudio_Data/assets';
+        document.getElementById('cfg-desc-links').value = s.description_links || '';
+        document.getElementById('cfg-local').checked = !!s.enable_local_folder;
+        document.getElementById('cfg-yt-watch').checked = !!s.enable_youtube_watcher;
+        document.getElementById('cfg-create-v').checked = !!s.create_vertical;
+        document.getElementById('cfg-create-h').checked = !!s.create_horizontal;
+        document.getElementById('cfg-memes').checked = !!s.enable_memes;
+        document.getElementById('cfg-sfx').checked = !!s.enable_sfx;
+        document.getElementById('cfg-wm').checked = !!s.enable_watermark;
+        document.getElementById('cfg-io').checked = !!s.enable_intro_outro;
+        document.getElementById('cfg-pause-obs').checked = !!s.pause_when_obs_running;
+        document.getElementById('cfg-tunnel-boot').checked = !!s.enable_cloudflare_tunnel;
+        document.getElementById('local-dir-code').textContent = s.resolved_local_source_dir || s.local_source_dir;
+      }
+    }
+
+    function renderClips(clips) {
+      const pending = clips.filter(c => c.status === 'pending_approval');
+      const others = clips.filter(c => c.status !== 'pending_approval');
+      const pubCount = clips.filter(c => c.status === 'published').length;
+      const rejCount = clips.filter(c => c.status === 'rejected').length;
+      document.getElementById('st-published').textContent = `Đã đăng: ${pubCount} clip • Đã loại: ${rejCount} clip`;
+
+      const container = document.getElementById('approval-list');
+      if (pending.length === 0) {
+        container.innerHTML = `<div class="card" style="grid-column:1/-1; text-align:center; padding:36px; color:var(--muted);">
+          Hiện chưa có video nào chờ duyệt. Hệ thống đang tự động canh livestream kết thúc &amp; thư mục video trên ổ cứng!
+        </div>`;
+      } else {
+        container.innerHTML = pending.map(c => {
+          const isVert = c.orientation === 'vertical';
+          const targetLabel = isVert ? '📱 Dọc 9:16 (YT + FB + TikTok)' : '🖥️ Dài 16:9 (YT + FB — Không TikTok)';
+          return `
+            <div class="clip-card">
+              <video class="clip-video" controls preload="metadata" src="${videoUrlWithAuth(c.id)}"></video>
+              <div class="clip-body">
+                <div>
+                  <span class="badge ${isVert ? '' : 'horiz'}">${targetLabel}</span>
+                  <span class="badge">${Math.round(c.duration_sec || 0)}s</span>
+                </div>
+                <label class="sub-text">Tiêu đề (YouTube):</label>
+                <input type="text" id="title-${c.id}" value="${escapeHtml(c.title)}" />
+                <label class="sub-text">Mô tả (YouTube + Facebook + TikTok):</label>
+                <textarea id="desc-${c.id}">${escapeHtml(c.description || '')}</textarea>
+                <div class="sub-text">💡 AI chọn vì: ${escapeHtml(c.ai_reason || '-')}</div>
+                <div class="btn-row">
+                  <button class="approve" onclick="approveClip(${c.id})">✅ Đăng ngay</button>
+                  <button class="reject" onclick="openRejectModal(${c.id})">❌ Không đăng (Chọn lý do)</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('published-tbody').innerHTML = others.map(c => {
+        const note = c.status === 'rejected'
+          ? `<span style="color:#fca5a5;">📝 ${escapeHtml(c.reject_reason || 'Không rõ lý do')}</span>`
+          : (c.upload_errors ? `<span style="color:#fde68a;">${escapeHtml(c.upload_errors)}</span>` : '-');
+        const actionHtml = c.status === 'upload_error'
+          ? `<button class="warn" onclick="retryUpload(${c.id})">🔄 Đăng lại</button>`
+          : (c.youtube_url ? `<a href="${c.youtube_url}" target="_blank" style="color:var(--accent2);">Mở YouTube</a>` : '-');
+        return `
+          <tr>
+            <td>#${c.id}</td>
+            <td>${c.orientation === 'vertical' ? '📱 Dọc 9:16' : '🖥️ Dài 16:9'}</td>
+            <td>${escapeHtml(c.title)}</td>
+            <td><span class="badge ${c.status === 'published' ? 'ok' : c.status === 'rejected' || c.status === 'upload_error' ? 'err' : 'warn'}">${c.status}</span></td>
+            <td>${note}</td>
+            <td><b>${(c.views_count || 0).toLocaleString()}</b></td>
+            <td>${actionHtml}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAssets(a) {
+      document.getElementById('assets-root-path').textContent = a.root_dir || 'assets/';
+      document.getElementById('as-memes-count').textContent = `${a.memes_total || 0} file`;
+      document.getElementById('as-sfx-count').textContent = `${a.sfx_total || 0} file`;
+      const parts = [];
+      if (a.logo) parts.push('Logo ✅');
+      if (a.intro) parts.push('Intro ✅');
+      if (a.outro) parts.push('Outro ✅');
+      document.getElementById('as-extras').textContent = parts.length ? parts.join(' • ') : 'Chưa gắn';
+
+      const moods = [
+        ['funny', '😂 Funny (Hài hước)'],
+        ['shock', '😱 Shock (Giật mình / Bất ngờ)'],
+        ['fail', '💀 Fail (Thua game / Quê độ)'],
+        ['hype', '🔥 Hype (Cháy / Chiến thắng)'],
+        ['general', '📦 Chung']
+      ];
+      document.getElementById('assets-tbody').innerHTML = moods.map(([k, label]) => {
+        const mList = (a.memes_by_mood && a.memes_by_mood[k]) ? a.memes_by_mood[k] : [];
+        const sList = (a.sfx_by_mood && a.sfx_by_mood[k]) ? a.sfx_by_mood[k] : [];
+        return `<tr>
+          <td><b>${label}</b></td>
+          <td>${mList.length ? mList.map(escapeHtml).join(', ') : '<span style="color:var(--muted);">Chưa có file</span>'}</td>
+          <td>${sList.length ? sList.map(escapeHtml).join(', ') : '<span style="color:var(--muted);">Chưa có file</span>'}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function renderLearning(data) {
+      const sp = data.style_profile || {};
+      document.getElementById('style-summary').textContent = sp.summary_rules || 'Chưa có quy tắc.';
+      document.getElementById('style-hooks').innerHTML = (sp.preferred_hooks_list || []).map(x => `<li>${escapeHtml(x)}</li>`).join('') || '<li>Đang tích lũy dữ liệu...</li>';
+      document.getElementById('style-avoid').innerHTML = (sp.avoid_patterns_list || []).map(x => `<li>${escapeHtml(x)}</li>`).join('') || '<li>Chưa có mẫu cần tránh.</li>';
+
+      const teachers = data.teacher_examples || [];
+      document.getElementById('teacher-tbody').innerHTML = teachers.length
+        ? teachers.map(t => `
+          <tr>
+            <td><b>${escapeHtml(t.source_title)}</b></td>
+            <td><span class="badge ok">${escapeHtml(t.task_type)}</span></td>
+            <td>${escapeHtml(t.lesson_notes || '-')}</td>
+          </tr>
+        `).join('')
+        : `<tr><td colspan="3" style="color:var(--muted);">Khi kết nối Gemini API, các bài mẫu cắt clip &amp; lời nhận xét sẽ tự lưu tại đây để dạy cho Local Ollama!</td></tr>`;
+
+      document.getElementById('ref-tbody').innerHTML = (data.references || []).map(r => {
+        const takeaways = (r.analysis && r.analysis.key_takeaways) ? r.analysis.key_takeaways.join(' • ') : (r.error_message || 'Đang chờ phân tích...');
+        return `
+          <tr>
+            <td><a href="${r.url}" target="_blank" style="color:var(--accent2);">${escapeHtml(r.title || r.url)}</a></td>
+            <td>${(r.views_count || 0).toLocaleString()}</td>
+            <td>${Math.round(r.duration_sec || 0)}s</td>
+            <td><span class="badge ${r.status === 'analyzed' ? 'ok' : r.status === 'error' ? 'err' : ''}">${r.status}</span></td>
+            <td>${escapeHtml(takeaways)}</td>
+            <td><button class="secondary" onclick="deleteRef(${r.id})">Xóa</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderSources(sources) {
+      document.getElementById('sources-tbody').innerHTML = sources.map(s => `
+        <tr>
+          <td>#${s.id}</td>
+          <td>${s.source_type === 'local' ? '💾 Trên ổ cứng' : '📺 YouTube'}</td>
+          <td>${escapeHtml(s.title)}</td>
+          <td>${((s.duration_sec || 0) / 60).toFixed(1)} phút</td>
+          <td><span class="badge ${s.status === 'done' ? 'ok' : s.status.includes('error') || s.status === 'skipped_disk' ? 'err' : ''}">${s.status}</span></td>
+          <td style="color:var(--muted);">${escapeHtml(s.error_message || '')}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderLogs(logs) {
+      document.getElementById('logs-box').innerHTML = logs.map(l => `
+        <div class="log-line">
+          <span class="pill ${l.level}">${l.level}</span>
+          <span style="color:#64748b;">[${l.created_at.slice(11, 19)}] [${l.stage}]</span>
+          <span>${escapeHtml(l.message)}</span>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    // ---------- 1-Click Wizard Actions ----------
+    async function tryReadClipboardInto(inputId) {
+      const inp = document.getElementById(inputId);
+      if (!inp.value.trim() && navigator.clipboard && navigator.clipboard.readText) {
+        try {
+          const clipTxt = (await navigator.clipboard.readText()).trim();
+          if (clipTxt) inp.value = clipTxt;
+        } catch (_) {}
+      }
+      return inp.value.trim();
+    }
+
+    async function wizardSaveYoutubeChannel() {
+      const url = document.getElementById('wiz-yt-url').value.trim();
+      await api('/api/settings', { method: 'POST', body: JSON.stringify({ youtube_channel_url: url, enable_youtube_watcher: true }) });
+      document.getElementById('cfg-yt-url').value = url;
+      showToast('✅ Đã lưu link kênh YouTube của bạn!');
+      loadAll();
+    }
+
+    async function wizardPasteAndConnectGemini() {
+      const msgEl = document.getElementById('wiz-gemini-msg');
+      msgEl.textContent = '⏳ Đang kiểm tra & kết nối Gemini API...';
+      try {
+        const key = await tryReadClipboardInto('wiz-gemini-key');
+        const res = await api('/api/setup/gemini', { method: 'POST', body: JSON.stringify({ api_key: key }) });
+        msgEl.style.color = '#6ee7b7';
+        msgEl.textContent = res.message;
+        showToast(res.message);
+        loadAll();
+      } catch (e) {
+        msgEl.style.color = '#fca5a5';
+        msgEl.textContent = '⚠️ ' + e.message;
+      }
+    }
+
+    async function wizardPasteDiscordToken() {
+      const msgEl = document.getElementById('wiz-dc-msg');
+      msgEl.textContent = '⏳ Đang kiểm tra Token Bot Discord...';
+      try {
+        const token = await tryReadClipboardInto('wiz-dc-token');
+        const res = await api('/api/setup/discord-inspect', { method: 'POST', body: JSON.stringify({ bot_token: token }) });
+        const invBtn = document.getElementById('wiz-dc-invite-btn');
+        invBtn.href = res.invite_url;
+        invBtn.textContent = `➕ 3. Bấm mời Bot "${res.bot_name}" vào Server Discord của bạn`;
+        document.getElementById('wiz-dc-step2').style.display = 'flex';
+        msgEl.style.color = '#6ee7b7';
+        msgEl.textContent = res.message;
+        showToast(res.message);
+      } catch (e) {
+        msgEl.style.color = '#fca5a5';
+        msgEl.textContent = '⚠️ ' + e.message;
+      }
+    }
+
+    async function wizardAutoCreateDiscordChannels() {
+      const msgEl = document.getElementById('wiz-dc-msg');
+      msgEl.textContent = '⏳ Đang tự động tạo kênh #duyet-video-ai & bật Bot...';
+      try {
+        const token = document.getElementById('wiz-dc-token').value.trim();
+        const res = await api('/api/setup/discord-provision', { method: 'POST', body: JSON.stringify({ bot_token: token || null }) });
+        msgEl.style.color = '#6ee7b7';
+        msgEl.textContent = res.message;
+        showToast(res.message);
+        loadAll();
+      } catch (e) {
+        msgEl.style.color = '#fca5a5';
+        msgEl.textContent = '⚠️ ' + e.message;
+      }
+    }
+
+    async function wizardUploadYoutubeSecret() {
+      const f = document.getElementById('wiz-yt-secret-file').files[0];
+      if (!f) { showToast('Hãy chọn file JSON khóa YouTube trước nhé!'); return; }
+      try {
+        const fd = new FormData();
+        fd.append('file', f);
+        await api('/api/setup/youtube-secret', { method: 'POST', body: fd });
+        showToast('Đang mở cửa sổ đăng nhập Google YouTube...');
+        const res = await api('/api/setup/youtube-auth', { method: 'POST' });
+        showToast(res.message);
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    async function startRemoteTunnel() {
+      showToast('🌐 Đang tạo link HTTPS điều khiển từ xa...');
+      try {
+        const res = await api('/api/tunnel/start', { method: 'POST' });
+        document.getElementById('wiz-tunnel-url').innerHTML = `🔗 Link của bạn: <a href="${res.public_url}" target="_blank" style="color:#6ee7b7;">${res.public_url}</a>`;
+        showToast(res.message);
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    // ---------- Approval & Reject Reason Modal ----------
+    async function approveClip(id) {
+      const title = document.getElementById(`title-${id}`).value;
+      const description = document.getElementById(`desc-${id}`).value;
+      await api(`/api/clips/${id}`, { method: 'PATCH', body: JSON.stringify({ title, description }) });
+      const res = await api(`/api/clips/${id}/approve`, { method: 'POST' });
+      showToast(res.message);
+      loadAll();
+    }
+
+    async function retryUpload(id) {
+      const res = await api(`/api/clips/${id}/retry-upload`, { method: 'POST' });
+      showToast(res.message);
+      loadAll();
+    }
+
+    function openRejectModal(id) {
+      activeRejectClipId = id;
+      document.getElementById('rej-clip-id').textContent = id;
+      document.getElementById('rej-custom-text').value = '';
+      document.querySelectorAll('#rej-chips .chip').forEach(c => c.classList.remove('selected'));
+      document.getElementById('reject-modal').classList.add('open');
+    }
+
+    function closeRejectModal() {
+      activeRejectClipId = null;
+      document.getElementById('reject-modal').classList.remove('open');
+    }
+
+    function pickReasonChip(el, text) {
+      document.querySelectorAll('#rej-chips .chip').forEach(c => c.classList.remove('selected'));
+      el.classList.add('selected');
+      document.getElementById('rej-custom-text').value = text;
+    }
+
+    async function confirmRejectClip() {
+      if (!activeRejectClipId) return;
+      const reason = document.getElementById('rej-custom-text').value.trim() || 'Chưa hợp gu kênh';
+      const id = activeRejectClipId;
+      closeRejectModal();
+      const res = await api(`/api/clips/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason })
+      });
+      showToast(res.message);
+      loadAll();
+    }
+
+    // ---------- Remote Asset Upload, Manual VOD & Coaching ----------
+    async function uploadRemoteAsset() {
+      const f = document.getElementById('up-asset-file').files[0];
+      if (!f) { showToast('Hãy chọn file Meme / Sound FX / Logo cần tải lên!'); return; }
+      const fd = new FormData();
+      fd.append('kind', document.getElementById('up-asset-kind').value);
+      fd.append('mood', document.getElementById('up-asset-mood').value);
+      fd.append('file', f);
+      try {
+        const res = await api('/api/assets/upload', { method: 'POST', body: fd });
+        document.getElementById('up-asset-file').value = '';
+        showToast(res.message);
+        loadAll();
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    async function addManualVodUrl() {
+      const inp = document.getElementById('manual-vod-url');
+      if (!inp.value.trim()) return;
+      try {
+        const res = await api('/api/sources/add-url', { method: 'POST', body: JSON.stringify({ url: inp.value.trim() }) });
+        inp.value = '';
+        showToast(res.message);
+        loadAll();
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    async function addReference() {
+      const inp = document.getElementById('ref-url-input');
+      if (!inp.value.trim()) return;
+      try {
+        const res = await api('/api/learning/references', { method: 'POST', body: JSON.stringify({ url: inp.value.trim() }) });
+        inp.value = '';
+        showToast(res.message);
+        loadAll();
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    async function deleteRef(id) {
+      await api(`/api/learning/references/${id}`, { method: 'DELETE' });
+      loadAll();
+    }
+
+    async function triggerScan() {
+      const res = await api('/api/trigger', { method: 'POST' });
+      showToast(res.message);
+      loadAll();
+    }
+
+    async function runTeacherCoaching() {
+      showToast('🎓 Đang nhờ API Cloud chấm bài & dạy thêm cho Local Ollama...');
+      try {
+        const res = await api('/api/learning/teach', { method: 'POST' });
+        showToast(res.message);
+        loadAll();
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    async function runCleanup() {
+      const res = await api('/api/cleanup', { method: 'POST' });
+      showToast(`🧹 Đã dọn ${res.freed_gb} GB! Ổ cứng Video hiện tại: ${res.disk.used_percent}%`);
+      loadAll();
+    }
+
+    async function saveSettings() {
+      await api('/api/settings', {
+        method: 'POST',
+        body: JSON.stringify({
+          youtube_channel_url: document.getElementById('cfg-yt-url').value,
+          max_disk_usage_percent: parseFloat(document.getElementById('cfg-max-disk').value),
+          max_unpublished_clips: parseInt(document.getElementById('cfg-max-unpub').value || '5', 10),
+          vertical_layout_mode: document.getElementById('cfg-vert-layout').value,
+          llm_mode: document.getElementById('cfg-llm-mode').value,
+          ollama_model: document.getElementById('cfg-ollama').value,
+          whisper_model_size: document.getElementById('cfg-whisper').value,
+          whisper_initial_prompt: document.getElementById('cfg-whisper-prompt').value,
+          data_dir: document.getElementById('cfg-data-dir').value,
+          local_source_dir: document.getElementById('cfg-local-dir').value,
+          assets_root_dir: document.getElementById('cfg-assets-dir').value,
+          description_links: document.getElementById('cfg-desc-links').value,
+          web_access_token: document.getElementById('cfg-pin').value,
+          enable_cloudflare_tunnel: document.getElementById('cfg-tunnel-boot').checked,
+          enable_local_folder: document.getElementById('cfg-local').checked,
+          enable_youtube_watcher: document.getElementById('cfg-yt-watch').checked,
+          create_vertical: document.getElementById('cfg-create-v').checked,
+          create_horizontal: document.getElementById('cfg-create-h').checked,
+          enable_memes: document.getElementById('cfg-memes').checked,
+          enable_sfx: document.getElementById('cfg-sfx').checked,
+          enable_watermark: document.getElementById('cfg-wm').checked,
+          enable_intro_outro: document.getElementById('cfg-io').checked,
+          pause_when_obs_running: document.getElementById('cfg-pause-obs').checked,
+        })
+      });
+      document.getElementById('cfg-pin').value = '';
+      showToast('💾 Đã lưu toàn bộ cài đặt thành công!');
+      settingsLoaded = false;
+      loadAll();
+    }
+
+    loadAll();
+    setInterval(loadAll, 8000);
+  </script>
+</body>
+</html>
