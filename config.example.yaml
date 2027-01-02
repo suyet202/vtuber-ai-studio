@@ -1,5 +1,5 @@
 # ==============================================================================
-# VTuber AI Studio v1.2 - Cấu hình hệ thống 24/7 (Bản 1-Click Không Cần Biết Code)
+# VTuber AI Studio v1.3 - Cấu hình hệ thống 24/7 (Windows 10 LTSC & Kho 3 Ngăn)
 # Tối ưu chuyên biệt cho: i5-9400F / 16GB RAM / GTX 1660 6GB / SSD 256GB (C:) + HDD 1TB (D:)
 # Lưu ý: Bạn KHÔNG cần sửa file này bằng tay — mọi thứ chỉnh trực tiếp trên Giao diện Web!
 # ==============================================================================
@@ -7,16 +7,16 @@
 general:
   language: "vi"
   timezone: "Asia/Ho_Chi_Minh"
-  # Tự động kiểm tra nguồn mới mỗi N phút (chạy liên tục 24/7 trừ khi tắt máy)
+  # Tự động kiểm tra nguồn mới mỗi N phút (chạy liên tục 24/7, tự phục hồi sau mất điện)
   poll_interval_minutes: 10
   # Thư mục trên ổ SSD 256GB (C:) giữ Database SQLite + Model AI để load nhanh trong ~3 giây
   ssd_dir: "data_ssd"
-  # Thư mục trên ổ HDD 1TB (D:) lưu toàn bộ VOD tải về, file tạm render và clip xuất ra
-  # (Nếu máy chưa có ổ D:, hệ thống sẽ tự động lùi an toàn về thư mục "data" cạnh phần mềm)
+  # Gốc Kho 3 Ngăn trên ổ HDD 1TB (D:): 1_NGUON_VIDEO | 2_KHO_TAI_NGUYEN_DUNG_LAI | 3_VIDEO_XUAT_RA
+  # (Toàn bộ file tạm/cache được giấu gọn trong .system_cache; tự lùi về "data" nếu chưa có ổ D:)
   data_dir: "D:/VTuberAIStudio_Data"
-  # Thư mục thả video có sẵn trên máy (ưu tiên đặt trên ổ HDD 1TB, tự lùi về "sources/local" nếu không có ổ D:)
-  local_source_dir: "D:/VTuberAIStudio_Data/sources_local"
-  # FALSE: Máy phụ luôn chạy liên tục 24/7 không dừng trừ khi tắt máy
+  # Ngăn 1: Thư mục chứa nguồn video (gồm 1_Livestream_Highlight, 2_Ke_Chuyen_Story, 3_Nguon_Khac)
+  local_source_dir: "D:/VTuberAIStudio_Data/1_NGUON_VIDEO"
+  # FALSE: Máy i5-9400F chạy chuyên biệt 24/7 (tách riêng khỏi máy Livestream OBS)
   pause_when_obs_running: false
 
 storage:
@@ -26,7 +26,7 @@ storage:
   safety_buffer_gb: 2.0
   # Tự xóa file VOD gốc đã tải từ YouTube ngay sau khi cắt clip xong
   delete_downloaded_vod_after_process: true
-  # KHÔNG xóa file source bạn tự bỏ vào thư mục sources_local
+  # KHÔNG xóa file source bạn tự bỏ vào Ngăn 1 (1_NGUON_VIDEO)
   delete_local_source_after_process: false
   # Tự xóa các clip bạn bấm "Không đăng" sau N ngày
   delete_rejected_clips_after_days: 3
@@ -34,7 +34,7 @@ storage:
   delete_published_clips_after_days: 0
 
 sources:
-  # Bật quét video có sẵn trên máy trong thư mục local_source_dir
+  # Bật quét video thả sẵn trên máy (tự nhận diện Livestream vs Kể chuyện theo thư mục con)
   enable_local_folder: true
   # Bật tự động canh livestream mới KẾT THÚC từ kênh YouTube rồi tải VOD về chạy local
   enable_youtube_watcher: true
@@ -48,7 +48,7 @@ sources:
   max_streams_to_check: 5
   # Ưu tiên tải chuẩn H.264 (avc1) để GTX 1660 + i5-9400F xử lý siêu nhanh (tránh codec AV1 nặng CPU)
   prefer_h264: true
-  # Tệp cookies YouTube tùy chọn (nếu mạng máy phụ bị YouTube hỏi xác minh bot)
+  # Tệp cookies YouTube tùy chọn (nạp 1-click trên Web UI nếu YouTube hỏi xác minh bot)
   cookies_file: "credentials/youtube_cookies.txt"
 
 content:
@@ -70,10 +70,13 @@ content:
     💬 Discord: https://discord.gg/MaMoiCuaBan
 
 assets:
-  # Thư mục chứa Meme, Sound FX, Logo, Intro/Outro (trên ổ D: 1TB, tự lùi về "assets" nếu không có ổ D:)
-  root_dir: "D:/VTuberAIStudio_Data/assets"
+  # Ngăn 2: Kho tài nguyên dùng lại (1_Phan_Canh_BRoll, 2_SFX_Am_Thanh, 3_Meme_Hieu_Ung, 4_Intro_Outro_Logo)
+  root_dir: "D:/VTuberAIStudio_Data/2_KHO_TAI_NGUYEN_DUNG_LAI"
+  enable_broll: true
   enable_memes: true
   enable_sfx: true
+  max_broll_per_vertical: 2
+  max_broll_per_horizontal: 6
   max_memes_per_vertical: 2
   max_sfx_per_vertical: 3
   max_memes_per_horizontal: 6
@@ -96,7 +99,7 @@ whisper:
   compute_type: "int8_float32"
   language: "vi"
   # Từ điển gợi ý tên kênh / từ lóng VTuber để AI bóc phụ đề chuẩn xác hơn
-  initial_prompt: "Livestream VTuber Việt Nam, gaming, highlight, tương tác chat vui nhộn."
+  initial_prompt: "Livestream VTuber Việt Nam, kể chuyện, gaming, highlight, tương tác chat vui nhộn."
   # Chạy Whisper ở tiến trình riêng để trả lại 100% VRAM ngay khi xong
   isolate_process: true
 
@@ -179,10 +182,10 @@ uploaders:
     post_mode: "inbox"
 
 web:
-  # 0.0.0.0 cho phép điều khiển máy phụ từ xa (qua VPN / Cloudflare Tunnel / mạng ngoài)
+  # 0.0.0.0 cho phép điều khiển máy từ xa (qua Tailscale / Cloudflare Tunnel / mạng LAN)
   host: "0.0.0.0"
   port: 8765
   # Mã PIN bảo vệ giao diện Web khi mở từ xa (để trống nếu chỉ dùng riêng nội bộ)
   access_token: ""
-  # Tự mở đường hầm HTTPS Cloudflare & gửi link về Discord mỗi khi bật máy phụ
+  # Tự mở đường hầm HTTPS Cloudflare & gửi link về Discord mỗi khi bật máy
   enable_cloudflare_tunnel: false

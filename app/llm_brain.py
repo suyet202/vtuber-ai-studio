@@ -48,6 +48,7 @@ EFFECT_CUE_SCHEMA: dict[str, Any] = {
         "mood": {"type": "string"},
         "use_meme": {"type": "boolean"},
         "use_sfx": {"type": "boolean"},
+        "use_broll": {"type": "boolean"},
     },
     "required": ["at_sec", "mood", "use_meme", "use_sfx"],
 }
@@ -481,15 +482,35 @@ Hãy cập nhật bộ quy tắc phong cách và viết 1 bài dặn dò ngắn 
         create_horizontal: bool,
         h_min_sec: int,
         h_max_sec: int,
+        content_mode: str = "livestream",
     ) -> dict[str, Any]:
+        is_story = (content_mode or "livestream").strip().lower() == "story"
+        if is_story:
+            mode_system_rule = (
+                "CHẾ ĐỘ ĐẶC BIỆT — VIDEO KỂ CHUYỆN (STORYTELLING): "
+                "Nguồn này là video kể chuyện / tâm sự / giải thích có mạch cốt truyện rõ ràng. "
+                "Hãy chọn điểm cắt GIỮ TRỌN VẸN MẠCH TRUYỆN (Mở đầu gây tò mò -> Diễn biến -> Cú twist / Bài học / Kết trọn câu), "
+                "TUYỆT ĐỐI KHÔNG cắt đứt ngang câu kể hay bỏ mất phần dẫn chuyện! "
+                "Ở những chỗ chuyển cảnh, minh họa tình huống hoặc nhấn mạnh cảm xúc, hãy gợi ý `use_broll: true` kèm `use_sfx: true` "
+                "để hệ thống chèn phân cảnh dùng lại (B-Roll) và hiệu ứng âm thanh làm câu chuyện sinh động hơn. "
+            )
+            mode_header = f"Tên video KỂ CHUYỆN (Story): {vod_title}"
+        else:
+            mode_system_rule = (
+                "CHẾ ĐỘ LIVESTREAM HIGHLIGHT: "
+                "Ưu tiên những pha phản ứng mạnh, tấu hài, giật mình, tương tác chat bùng nổ, mở đầu cuốn ngay từ 3 giây đầu, không cắt cụt câu. "
+            )
+            mode_header = f"Tên buổi livestream: {vod_title}"
+
         system = (
             "Bạn là biên tập viên AI chuyên nghiệp cho kênh VTuber Việt Nam. "
             "Bạn nhận danh sách các phân đoạn nổi bật (kèm timestamp chính xác theo giây, điểm âm thanh, điểm chat và lời thoại). "
-            "Nhiệm vụ: "
+            + mode_system_rule
+            + "Nhiệm vụ: "
             "1) Chọn các clip dọc (9:16) viral nhất, mở đầu cuốn ngay từ 3 giây đầu, không cắt cụt câu. "
             "2) Chọn kịch bản ghép video dài ngang (16:9) hấp dẫn nhất để đăng YouTube & Facebook (KHÔNG đăng TikTok). "
             "3) TỰ VIẾT tiêu đề tiếng Việt thật cuốn hút (`title`), và viết `summary` (1-2 câu mô tả ngắn bám sát tiêu đề, KHÔNG bịa link/hashtag vào summary). "
-            "4) Gợi ý mốc `effect_cues` (thời điểm chèn Meme/Sound FX đúng lúc cao trào funny/shock/fail/hype). "
+            "4) Gợi ý mốc `effect_cues` (thời điểm chèn Phân cảnh dùng lại `use_broll`, Meme `use_meme`, Sound FX `use_sfx` đúng lúc cao trào funny/shock/fail/hype/story). "
             "5) Tuyệt đối TRÁNH các lỗi mà chủ kênh đã ghi trong mục lý do từ chối (`reject_reason`). "
             "Chỉ chọn start_sec, end_sec, at_sec nằm TRONG phạm vi timestamp đã cung cấp. Chỉ trả về JSON hợp lệ."
         )
@@ -532,7 +553,7 @@ Hãy cập nhật bộ quy tắc phong cách và viết 1 bài dặn dò ngắn 
                     + "\n"
                 )
 
-        user = f"""Tên buổi livestream: {vod_title}
+        user = f"""{mode_header}
 
 === HỒ SƠ PHONG CÁCH & PHẢN HỒI CỦA CHỦ KÊNH ===
 Quy tắc cốt lõi: {style_profile.get('summary_rules', '')}
@@ -542,10 +563,11 @@ Clip thành công (tham khảo): {json.dumps(golden_brief, ensure_ascii=False)}
 Clip bị TỪ CHỐI ĐĂNG & Lý do chủ kênh chê (đọc kỹ để tránh!): {json.dumps(anti_brief, ensure_ascii=False)}
 {teacher_lessons_block}
 === YÊU CẦU ĐẦU RA ===
+- Chế độ biên tập: {"KỂ CHUYỆN (giữ liền mạch cốt truyện, chèn B-Roll & SFX minh họa)" if is_story else "LIVESTREAM HIGHLIGHT"}
 - Tạo clip dọc 9:16: {"CÓ" if create_vertical else "KHÔNG"} (tối đa {max_vertical} clip, mỗi clip dài {v_min_sec}-{v_max_sec} giây).
 - Tạo video dài ngang 16:9 (YouTube & Facebook): {"CÓ" if create_horizontal else "KHÔNG"} (ghép các phân đoạn hay nhất theo mạch thú vị, tổng thời lượng mục tiêu {h_min_sec}-{h_max_sec} giây).
 
-=== CÁC PHÂN ĐOẠN ỨNG VIÊN CỦA LIVESTREAM ===
+=== CÁC PHÂN ĐOẠN ỨNG VIÊN ===
 {json.dumps(candidates_payload, ensure_ascii=False)}
 
 Hãy trả về đúng cấu trúc JSON sau:
@@ -561,7 +583,7 @@ Hãy trả về đúng cấu trúc JSON sau:
       "hashtags": ["#vtuber", "#vtubervn", "#shorts", "#gaming"],
       "reason": "Lý do chọn đoạn này",
       "effect_cues": [
-        {{"at_sec": 136.0, "mood": "shock", "use_meme": true, "use_sfx": true}}
+        {{"at_sec": 136.0, "mood": "shock", "use_meme": true, "use_sfx": true, "use_broll": false}}
       ]
     }}
   ],
@@ -577,12 +599,12 @@ Hãy trả về đúng cấu trúc JSON sau:
         "end_sec": 210.0,
         "chapter": "Tên chương ngắn gọn",
         "effect_cues": [
-          {{"at_sec": 165.0, "mood": "funny", "use_meme": true, "use_sfx": true}}
+          {{"at_sec": 165.0, "mood": "funny", "use_meme": true, "use_sfx": true, "use_broll": true}}
         ]
       }}
     ]
   }},
-  "teacher_note": "1-2 câu rút kinh nghiệm biên tập ngắn gọn từ buổi live này để dạy AI Local"
+  "teacher_note": "1-2 câu rút kinh nghiệm biên tập ngắn gọn từ video này để dạy AI Local"
 }}"""
         prefer_cloud = self._prefer_cloud_for_vod_clipping()
         plan, used = self._call_with_routing(

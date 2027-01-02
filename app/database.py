@@ -39,6 +39,7 @@ class Database:
                 CREATE TABLE IF NOT EXISTS sources (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     source_type TEXT NOT NULL,         -- 'youtube' | 'local'
+                    content_mode TEXT NOT NULL DEFAULT 'livestream', -- 'livestream' | 'story' | 'other'
                     external_id TEXT UNIQUE NOT NULL,  -- youtube video id or normalized local path
                     title TEXT NOT NULL,
                     url TEXT,
@@ -134,6 +135,11 @@ class Database:
                 );
                 """
             )
+            # Safe schema migration for v1.1/v1.2 databases missing content_mode
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(sources)").fetchall()}
+            if "content_mode" not in cols:
+                conn.execute("ALTER TABLE sources ADD COLUMN content_mode TEXT NOT NULL DEFAULT 'livestream'")
+
             conn.execute(
                 """
                 INSERT OR IGNORE INTO style_profile (id, summary_rules, updated_at)
@@ -147,6 +153,55 @@ class Database:
                     utc_now(),
                 ),
             )
+
+    def recover_interrupted_jobs(self, downloads_dir: Path | None = None) -> dict[str, int]:
+        """Recover sources & clips interrupted mid-flight by a sudden power outage or crash."""
+        now = utc_now()
+        cleaned_files = 0
+        if downloads_dir and downloads_dir.exists():
+            for pattern in ("*.part", "*.tmp", "*.ytdl", "*.part-Frag*"):
+                for p in downloads_dir.glob(pattern):
+                    try:
+                        p.unlink(missing_ok=True)
+                        cleaned_files += 1
+                    except OSError:
+                        pass
+
+        with self.connect() as conn:
+            src_cur = conn.execute(
+                """
+                UPDATE sources
+                SET status = 'queued',
+                    error_message = 'Tự khôi phục sau khi máy mất điện / khởi động lại',
+                    updated_at = ?
+                WHERE status IN ('downloading', 'processing')
+                """,
+                (now,),
+            )
+            sources_recovered = int(src_cur.rowcount or 0)
+
+            clip_cur = conn.execute(
+                """
+                UPDATE clips
+                SET status = 'approved',
+                    updated_at = ?
+                WHERE status = 'uploading'
+                """,
+                (now,),
+            )
+            clips_recovered = int(clip_cur.rowcount or 0)
+
+        if sources_recovered or clips_recovered or cleaned_files:
+            self.log(
+                "recovery",
+                f"⚡ Đã tự phục hồi sau mất điện/khởi động lại: {sources_recovered} video nguồn quay lại hàng chờ, "
+                f"{clips_recovered} clip chờ đăng tiếp, dọn {cleaned_files} file tải dở.",
+            )
+        return {
+            "sources_recovered": sources_recovered,
+            "clips_recovered": clips_recovered,
+            "temp_files_cleaned": cleaned_files,
+        }
 
     # ---------- Logs ----------
     def log(self, stage: str, message: str, level: str = "INFO") -> None:
@@ -185,6 +240,7 @@ class Database:
         duration_sec: float = 0,
         file_size_bytes: int = 0,
         status: str = "queued",
+        content_mode: str = "livestream",
     ) -> int:
         now = utc_now()
         existing = self.get_source_by_external_id(external_id)
@@ -194,12 +250,13 @@ class Database:
             cur = conn.execute(
                 """
                 INSERT INTO sources (
-                    source_type, external_id, title, url, file_path, chat_path,
+                    source_type, content_mode, external_id, title, url, file_path, chat_path,
                     duration_sec, file_size_bytes, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     source_type,
+                    content_mode or "livestream",
                     external_id,
                     title,
                     url,

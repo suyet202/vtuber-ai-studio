@@ -278,47 +278,58 @@
       </div>
     </section>
 
-    <!-- Assets (Meme & SFX) Tab with Remote Browser Upload -->
+    <!-- Assets (Kho Tài Nguyên Dùng Lại: B-Roll, SFX, Meme, Logo/Intro/Outro) -->
     <section id="tab-assets" class="panel">
       <div class="card" style="margin-bottom: 16px;">
-        <h3 style="margin-bottom: 8px;">📤 Tải Meme / Sound FX / Logo lên máy phụ ngay trên trình duyệt (Không cần chép USB!)</h3>
+        <h3 style="margin-bottom: 8px;">🎞️ Ngăn 2: Kho Tài Nguyên Dùng Lại (Phân cảnh B-Roll • SFX • Meme • Intro/Outro)</h3>
+        <p class="sub-text" style="margin-bottom: 12px;">Tải nhiều file cùng lúc từ trình duyệt — AI tự dùng lại cho cả video <b>Kể chuyện (Story)</b> lẫn <b>Livestream Highlight</b>!</p>
         <div class="form-grid" style="align-items: end;">
           <div class="field">
-            <label>Loại nguyên liệu</label>
-            <select id="up-asset-kind">
-              <option value="meme">🎬 Video / GIF Meme (thêm chữ green vào tên để tự xóa phông xanh)</option>
+            <label>Loại tài nguyên dùng lại</label>
+            <select id="up-asset-kind" onchange="syncAssetMoodOptions()">
+              <option value="broll">🎞️ Phân cảnh dùng lại B-Roll (.mp4, .mov — minh họa kể chuyện / chuyển cảnh)</option>
               <option value="sfx">🔊 Hiệu ứng âm thanh Sound FX (.mp3, .wav)</option>
+              <option value="meme">🎬 Video / GIF Meme (thêm chữ green vào tên để tự xóa phông xanh)</option>
               <option value="logo">🖼️ Logo Watermark góc video (PNG nền trong suốt)</option>
               <option value="intro">▶️ Video Intro mở đầu cho Video dài 16:9</option>
               <option value="outro">⏹️ Video Outro kết thúc cho Video dài 16:9</option>
             </select>
           </div>
           <div class="field">
-            <label>Cảm xúc (Dành cho Meme / Sound FX)</label>
+            <label>Nhóm cảm xúc / Chủ đề</label>
             <select id="up-asset-mood">
-              <option value="funny">😂 Hài hước (Funny)</option>
-              <option value="shock">😱 Giật mình / Bất ngờ (Shock)</option>
-              <option value="fail">💀 Thua game / Quê độ (Fail)</option>
-              <option value="hype">🔥 Chiến thắng / Cháy (Hype)</option>
+              <option value="hai_huoc">😂 Hài hước (B-Roll)</option>
+              <option value="kich_tinh">🔥 Kịch tính / Cao trào (B-Roll)</option>
+              <option value="bat_ngo">😱 Bất ngờ / Cú twist (B-Roll)</option>
+              <option value="chill_buon">🌙 Chill / Tâm sự / Buồn (B-Roll)</option>
+              <option value="chuyen_canh">✨ Chuyển cảnh chung (B-Roll)</option>
             </select>
           </div>
           <div class="field">
-            <label>Chọn file trên máy tính của bạn</label>
-            <input type="file" id="up-asset-file" />
+            <label>Chọn 1 hoặc nhiều file cùng lúc</label>
+            <input type="file" id="up-asset-file" multiple />
           </div>
           <div>
-            <button class="approve" onclick="uploadRemoteAsset()" style="width:100%;">⬆️ Tải lên kho máy phụ</button>
+            <button class="approve" onclick="uploadRemoteAsset()" style="width:100%;">⬆️ Tải lên Kho Dùng Lại</button>
           </div>
         </div>
         <p class="sub-text" style="margin-top: 10px;">
-          Đang lưu trên ổ dữ liệu máy phụ tại: <code id="assets-root-path">assets/</code> • Meme: <b id="as-memes-count">0</b> • SFX: <b id="as-sfx-count">0</b> • Phụ kiện: <b id="as-extras">-</b>
+          Thư mục ổ D: <code id="assets-root-path">2_KHO_TAI_NGUYEN_DUNG_LAI/</code> • Phân cảnh B-Roll: <b id="as-broll-count">0</b> • SFX: <b id="as-sfx-count">0</b> • Meme: <b id="as-memes-count">0</b> • Phụ kiện: <b id="as-extras">-</b>
         </p>
       </div>
 
-      <div class="card">
-        <h3 style="margin-bottom: 10px;">📂 Danh sách Meme &amp; Sound FX hiện có</h3>
+      <div class="card" style="margin-bottom: 16px;">
+        <h3 style="margin-bottom: 10px;">🎞️ 1. Kho Phân Cảnh Dùng Lại (B-Roll cho Kể Chuyện &amp; Chuyển Cảnh)</h3>
         <table>
-          <thead><tr><th>Nhóm cảm xúc</th><th>Video / GIF Meme</th><th>Âm thanh Sound FX</th></tr></thead>
+          <thead><tr><th>Chủ đề / Cảm xúc</th><th>Danh sách phân cảnh (bấm để xem hoặc xóa nhanh)</th></tr></thead>
+          <tbody id="broll-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom: 10px;">🔊 2. Kho Sound FX &amp; 🎬 Meme Theo Cảm Xúc</h3>
+        <table>
+          <thead><tr><th>Nhóm cảm xúc</th><th>🔊 Âm thanh Sound FX</th><th>🎬 Video / GIF Meme</th></tr></thead>
           <tbody id="assets-tbody"></tbody>
         </table>
       </div>
@@ -367,21 +378,47 @@
       </div>
     </section>
 
-    <!-- Sources Tab -->
+    <!-- Sources Tab (Ngăn 1: Nguồn Video — Livestream & Kể chuyện + Cookies) -->
     <section id="tab-sources" class="panel">
       <div class="card" style="margin-bottom: 16px;">
-        <h3 style="margin-bottom: 8px;">🎬 Gửi 1 link Livestream / Video YouTube lẻ cần cắt clip ngay từ xa</h3>
-        <div style="display:flex; gap:10px;">
-          <input type="text" id="manual-vod-url" placeholder="https://www.youtube.com/watch?v=..." />
-          <button onclick="addManualVodUrl()" style="white-space:nowrap;">➕ Xếp hàng cắt video này</button>
+        <h3 style="margin-bottom: 8px;">🎬 Ngăn 1: Gửi link YouTube hoặc tải video nguồn (Livestream / Kể chuyện)</h3>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom: 12px;">
+          <select id="manual-vod-mode" style="width:auto; min-width:210px;">
+            <option value="livestream">🎮 Kiểu Livestream Highlight</option>
+            <option value="story">📖 Kiểu Kể Chuyện (giữ liền mạch)</option>
+          </select>
+          <input type="text" id="manual-vod-url" style="flex:1; min-width:240px;" placeholder="https://www.youtube.com/watch?v=..." />
+          <button onclick="addManualVodUrl()" style="white-space:nowrap;">➕ Xếp hàng cắt link này</button>
+        </div>
+
+        <div class="form-grid" style="align-items:end; padding-top:10px; border-top:1px solid var(--border);">
+          <div class="field">
+            <label>📤 Hoặc tải file video từ máy tính vào Ngăn 1 (không tự xóa file gốc)</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <select id="up-source-mode" style="width:auto;">
+                <option value="story">📖 2_Ke_Chuyen_Story</option>
+                <option value="livestream">🎮 1_Livestream_Highlight</option>
+                <option value="other">📦 3_Nguon_Khac</option>
+              </select>
+              <input type="file" id="up-source-file" accept=".mp4,.mkv,.mov,.webm" style="flex:1;" />
+              <button class="approve" onclick="uploadLocalSourceFile()">⬆️ Đưa vào Ngăn 1</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>🍪 Nạp <code>youtube_cookies.txt</code> (nếu YouTube hỏi xác minh bot) <span id="cookies-badge" class="badge">Chưa nạp</span></label>
+            <div style="display:flex; gap:8px;">
+              <input type="file" id="up-yt-cookies" accept=".txt" />
+              <button class="secondary" onclick="uploadYoutubeCookies()" style="white-space:nowrap;">🍪 Nạp Cookies</button>
+            </div>
+          </div>
         </div>
         <p class="sub-text" style="margin-top: 8px;">
-          💡 Thư mục thả video trực tiếp trên máy phụ: <code id="local-dir-code">D:/VTuberAIStudio_Data/sources_local</code> (không tự xóa file gốc của bạn).
+          💡 Thư mục Ngăn 1 trên ổ D: <code id="local-dir-code">D:/VTuberAIStudio_Data/1_NGUON_VIDEO</code> (gồm <code>1_Livestream_Highlight</code> &amp; <code>2_Ke_Chuyen_Story</code>).
         </p>
       </div>
       <div class="card">
         <table>
-          <thead><tr><th>ID</th><th>Nguồn</th><th>Tên video</th><th>Thời lượng</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
+          <thead><tr><th>ID</th><th>Nguồn &amp; Kiểu cắt</th><th>Tên video</th><th>Thời lượng</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
           <tbody id="sources-tbody"></tbody>
         </table>
       </div>
@@ -421,10 +458,10 @@
           </div>
           <div class="field">
             <label>🎙️ Từ điển tên VTuber / từ lóng để phụ đề không viết sai tên bạn</label>
-            <input type="text" id="cfg-whisper-prompt" placeholder="VD: Livestream của Miu VTuber, Valorant, tấu hài..." />
+            <input type="text" id="cfg-whisper-prompt" placeholder="VD: Livestream của Miu VTuber, kể chuyện, Valorant..." />
           </div>
           <div class="field">
-            <label>💿 Thư mục lưu Video &amp; File tạm (Ưu tiên ổ HDD 1TB D:)</label>
+            <label>💿 Thư mục Kho 3 Ngăn (Ưu tiên ổ HDD 1TB D:)</label>
             <input type="text" id="cfg-data-dir" />
           </div>
           <div class="field">
@@ -440,17 +477,18 @@
 
         <div class="form-grid" style="margin-top: 14px;">
           <div>
-            <label class="checkbox-row"><input type="checkbox" id="cfg-local" /> Quét video thả sẵn trên máy phụ</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-local" /> Quét video thả sẵn trong Ngăn 1 (Livestream &amp; Kể chuyện)</label>
             <label class="checkbox-row"><input type="checkbox" id="cfg-yt-watch" /> Tự tải VOD YouTube khi buổi live kết thúc</label>
             <label class="checkbox-row"><input type="checkbox" id="cfg-create-v" /> Tự tạo Video Dọc 9:16 (Shorts / Reels / TikTok)</label>
             <label class="checkbox-row"><input type="checkbox" id="cfg-create-h" /> Tự tạo Video Dài 16:9 (YouTube &amp; Facebook)</label>
           </div>
           <div>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-broll" /> Tự động chèn Phân cảnh dùng lại (B-Roll) cho Kể chuyện &amp; Chuyển cảnh</label>
             <label class="checkbox-row"><input type="checkbox" id="cfg-memes" /> Tự động chèn Video/GIF Meme lúc cao trào</label>
             <label class="checkbox-row"><input type="checkbox" id="cfg-sfx" /> Tự động chèn hiệu ứng âm thanh Sound FX</label>
             <label class="checkbox-row"><input type="checkbox" id="cfg-wm" /> Tự gắn Logo kênh góc phải</label>
             <label class="checkbox-row"><input type="checkbox" id="cfg-io" /> Tự ghép Intro / Outro vào Video Dài 16:9</label>
-            <label class="checkbox-row"><input type="checkbox" id="cfg-tunnel-boot" /> Tự mở link Web từ xa &amp; gửi vào Discord mỗi khi bật máy phụ</label>
+            <label class="checkbox-row"><input type="checkbox" id="cfg-tunnel-boot" /> Tự mở link Web từ xa &amp; gửi vào Discord mỗi khi bật máy</label>
           </div>
         </div>
 
@@ -702,13 +740,14 @@
         document.getElementById('cfg-whisper').value = s.whisper_model_size || 'medium';
         document.getElementById('cfg-whisper-prompt').value = s.whisper_initial_prompt || '';
         document.getElementById('cfg-data-dir').value = s.data_dir || 'D:/VTuberAIStudio_Data';
-        document.getElementById('cfg-local-dir').value = s.local_source_dir || 'D:/VTuberAIStudio_Data/sources_local';
-        document.getElementById('cfg-assets-dir').value = s.assets_root_dir || 'D:/VTuberAIStudio_Data/assets';
+        document.getElementById('cfg-local-dir').value = s.local_source_dir || 'D:/VTuberAIStudio_Data/1_NGUON_VIDEO';
+        document.getElementById('cfg-assets-dir').value = s.assets_root_dir || 'D:/VTuberAIStudio_Data/2_KHO_TAI_NGUYEN_DUNG_LAI';
         document.getElementById('cfg-desc-links').value = s.description_links || '';
         document.getElementById('cfg-local').checked = !!s.enable_local_folder;
         document.getElementById('cfg-yt-watch').checked = !!s.enable_youtube_watcher;
         document.getElementById('cfg-create-v').checked = !!s.create_vertical;
         document.getElementById('cfg-create-h').checked = !!s.create_horizontal;
+        document.getElementById('cfg-broll').checked = s.enable_broll !== false;
         document.getElementById('cfg-memes').checked = !!s.enable_memes;
         document.getElementById('cfg-sfx').checked = !!s.enable_sfx;
         document.getElementById('cfg-wm').checked = !!s.enable_watermark;
@@ -716,6 +755,11 @@
         document.getElementById('cfg-pause-obs').checked = !!s.pause_when_obs_running;
         document.getElementById('cfg-tunnel-boot').checked = !!s.enable_cloudflare_tunnel;
         document.getElementById('local-dir-code').textContent = s.resolved_local_source_dir || s.local_source_dir;
+      }
+      const ckBadge = document.getElementById('cookies-badge');
+      if (ckBadge && st.settings) {
+        ckBadge.textContent = st.settings.has_youtube_cookies ? 'Đã nạp ✅' : 'Chưa nạp';
+        ckBadge.className = 'badge ' + (st.settings.has_youtube_cookies ? 'ok' : '');
       }
     }
 
@@ -729,7 +773,7 @@
       const container = document.getElementById('approval-list');
       if (pending.length === 0) {
         container.innerHTML = `<div class="card" style="grid-column:1/-1; text-align:center; padding:36px; color:var(--muted);">
-          Hiện chưa có video nào chờ duyệt. Hệ thống đang tự động canh livestream kết thúc &amp; thư mục video trên ổ cứng!
+          Hiện chưa có video nào chờ duyệt. Hệ thống đang tự động canh livestream kết thúc &amp; thư mục Ngăn 1 trên ổ cứng!
         </div>`;
       } else {
         container.innerHTML = pending.map(c => {
@@ -779,8 +823,26 @@
       }).join('');
     }
 
+    function assetFileUrl(kind, category, filename) {
+      const q = new URLSearchParams({ kind, category, filename });
+      if (studioPin) q.set('token', studioPin);
+      return `/api/assets/file?${q.toString()}`;
+    }
+
+    function renderAssetChips(kind, category, files) {
+      if (!files || !files.length) return '<span style="color:var(--muted);">Chưa có file</span>';
+      return files.map(fn => {
+        const url = assetFileUrl(kind, category, fn);
+        return `<span class="badge" style="margin:2px 4px 2px 0; display:inline-flex; align-items:center; gap:6px;">
+          <a href="${url}" target="_blank" style="color:#e2e8f0; text-decoration:none;" title="Xem / Nghe thử">▶ ${escapeHtml(fn)}</a>
+          <a href="#" onclick="deleteAssetFile('${kind}','${category}','${escapeHtml(fn)}'); return false;" style="color:#fca5a5; text-decoration:none; font-weight:700;" title="Xóa">×</a>
+        </span>`;
+      }).join('');
+    }
+
     function renderAssets(a) {
-      document.getElementById('assets-root-path').textContent = a.root_dir || 'assets/';
+      document.getElementById('assets-root-path').textContent = a.root_dir || '2_KHO_TAI_NGUYEN_DUNG_LAI/';
+      document.getElementById('as-broll-count').textContent = `${a.broll_total || 0} file`;
       document.getElementById('as-memes-count').textContent = `${a.memes_total || 0} file`;
       document.getElementById('as-sfx-count').textContent = `${a.sfx_total || 0} file`;
       const parts = [];
@@ -788,6 +850,22 @@
       if (a.intro) parts.push('Intro ✅');
       if (a.outro) parts.push('Outro ✅');
       document.getElementById('as-extras').textContent = parts.length ? parts.join(' • ') : 'Chưa gắn';
+
+      const brollCats = [
+        ['hai_huoc', '😂 Hài hước'],
+        ['kich_tinh', '🔥 Kịch tính / Cao trào'],
+        ['bat_ngo', '😱 Bất ngờ / Twist'],
+        ['chill_buon', '🌙 Chill / Tâm sự'],
+        ['chuyen_canh', '✨ Chuyển cảnh chung'],
+        ['general', '📦 Khác']
+      ];
+      const brollBody = document.getElementById('broll-tbody');
+      if (brollBody) {
+        brollBody.innerHTML = brollCats.map(([k, label]) => {
+          const list = (a.broll_by_category && a.broll_by_category[k]) ? a.broll_by_category[k] : [];
+          return `<tr><td style="width:220px;"><b>${label}</b></td><td>${renderAssetChips('broll', k, list)}</td></tr>`;
+        }).join('');
+      }
 
       const moods = [
         ['funny', '😂 Funny (Hài hước)'],
@@ -797,12 +875,12 @@
         ['general', '📦 Chung']
       ];
       document.getElementById('assets-tbody').innerHTML = moods.map(([k, label]) => {
-        const mList = (a.memes_by_mood && a.memes_by_mood[k]) ? a.memes_by_mood[k] : [];
         const sList = (a.sfx_by_mood && a.sfx_by_mood[k]) ? a.sfx_by_mood[k] : [];
+        const mList = (a.memes_by_mood && a.memes_by_mood[k]) ? a.memes_by_mood[k] : [];
         return `<tr>
           <td><b>${label}</b></td>
-          <td>${mList.length ? mList.map(escapeHtml).join(', ') : '<span style="color:var(--muted);">Chưa có file</span>'}</td>
-          <td>${sList.length ? sList.map(escapeHtml).join(', ') : '<span style="color:var(--muted);">Chưa có file</span>'}</td>
+          <td>${renderAssetChips('sfx', k, sList)}</td>
+          <td>${renderAssetChips('meme', k, mList)}</td>
         </tr>`;
       }).join('');
     }
@@ -840,16 +918,21 @@
     }
 
     function renderSources(sources) {
-      document.getElementById('sources-tbody').innerHTML = sources.map(s => `
+      document.getElementById('sources-tbody').innerHTML = sources.map(s => {
+        const modeBadge = s.content_mode === 'story'
+          ? '<span class="badge warn">📖 Kể chuyện</span>'
+          : '<span class="badge">🎮 Livestream</span>';
+        return `
         <tr>
           <td>#${s.id}</td>
-          <td>${s.source_type === 'local' ? '💾 Trên ổ cứng' : '📺 YouTube'}</td>
+          <td>${s.source_type === 'local' ? '💾 Ổ D:' : '📺 YouTube'} ${modeBadge}</td>
           <td>${escapeHtml(s.title)}</td>
           <td>${((s.duration_sec || 0) / 60).toFixed(1)} phút</td>
           <td><span class="badge ${s.status === 'done' ? 'ok' : s.status.includes('error') || s.status === 'skipped_disk' ? 'err' : ''}">${s.status}</span></td>
           <td style="color:var(--muted);">${escapeHtml(s.error_message || '')}</td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
 
     function renderLogs(logs) {
@@ -1011,18 +1094,57 @@
       loadAll();
     }
 
-    // ---------- Remote Asset Upload, Manual VOD & Coaching ----------
+    // ---------- Remote Asset Upload (Multi-file), Delete, Manual VOD, Local Source & Cookies ----------
+    function syncAssetMoodOptions() {
+      const kind = document.getElementById('up-asset-kind').value;
+      const sel = document.getElementById('up-asset-mood');
+      if (kind === 'broll') {
+        sel.innerHTML = `
+          <option value="hai_huoc">😂 Hài hước (B-Roll)</option>
+          <option value="kich_tinh">🔥 Kịch tính / Cao trào (B-Roll)</option>
+          <option value="bat_ngo">😱 Bất ngờ / Cú twist (B-Roll)</option>
+          <option value="chill_buon">🌙 Chill / Tâm sự / Buồn (B-Roll)</option>
+          <option value="chuyen_canh">✨ Chuyển cảnh chung (B-Roll)</option>
+        `;
+      } else {
+        sel.innerHTML = `
+          <option value="funny">😂 Hài hước (Funny)</option>
+          <option value="shock">😱 Giật mình / Bất ngờ (Shock)</option>
+          <option value="fail">💀 Thua game / Quê độ (Fail)</option>
+          <option value="hype">🔥 Chiến thắng / Cháy (Hype)</option>
+        `;
+      }
+    }
+
     async function uploadRemoteAsset() {
-      const f = document.getElementById('up-asset-file').files[0];
-      if (!f) { showToast('Hãy chọn file Meme / Sound FX / Logo cần tải lên!'); return; }
-      const fd = new FormData();
-      fd.append('kind', document.getElementById('up-asset-kind').value);
-      fd.append('mood', document.getElementById('up-asset-mood').value);
-      fd.append('file', f);
+      const files = Array.from(document.getElementById('up-asset-file').files || []);
+      if (!files.length) { showToast('Hãy chọn ít nhất 1 file B-Roll / Sound FX / Meme cần tải lên!'); return; }
+      const kind = document.getElementById('up-asset-kind').value;
+      const mood = document.getElementById('up-asset-mood').value;
+      let okCount = 0;
       try {
-        const res = await api('/api/assets/upload', { method: 'POST', body: fd });
+        for (const f of files) {
+          const fd = new FormData();
+          fd.append('kind', kind);
+          fd.append('mood', mood);
+          fd.append('file', f);
+          await api('/api/assets/upload', { method: 'POST', body: fd });
+          okCount += 1;
+        }
         document.getElementById('up-asset-file').value = '';
-        showToast(res.message);
+        showToast(`✅ Đã tải lên thành công ${okCount} file vào Kho Dùng Lại!`);
+        loadAll();
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    async function deleteAssetFile(kind, category, filename) {
+      if (!confirm(`Xóa file "${filename}" khỏi Kho Dùng Lại?`)) return;
+      try {
+        const q = new URLSearchParams({ kind, category, filename });
+        await api(`/api/assets/file?${q.toString()}`, { method: 'DELETE' });
+        showToast(`🗑️ Đã xóa ${filename}`);
         loadAll();
       } catch (e) {
         showToast('⚠️ ' + e.message);
@@ -1031,10 +1153,47 @@
 
     async function addManualVodUrl() {
       const inp = document.getElementById('manual-vod-url');
+      const mode = document.getElementById('manual-vod-mode') ? document.getElementById('manual-vod-mode').value : 'livestream';
       if (!inp.value.trim()) return;
       try {
-        const res = await api('/api/sources/add-url', { method: 'POST', body: JSON.stringify({ url: inp.value.trim() }) });
+        const res = await api('/api/sources/add-url', {
+          method: 'POST',
+          body: JSON.stringify({ url: inp.value.trim(), content_mode: mode })
+        });
         inp.value = '';
+        showToast(res.message);
+        loadAll();
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    async function uploadLocalSourceFile() {
+      const f = document.getElementById('up-source-file').files[0];
+      if (!f) { showToast('Hãy chọn file video nguồn trước nhé!'); return; }
+      const mode = document.getElementById('up-source-mode').value;
+      const fd = new FormData();
+      fd.append('content_mode', mode);
+      fd.append('file', f);
+      showToast('⏳ Đang tải video nguồn vào Ngăn 1...');
+      try {
+        const res = await api('/api/sources/upload', { method: 'POST', body: fd });
+        document.getElementById('up-source-file').value = '';
+        showToast(res.message);
+        loadAll();
+      } catch (e) {
+        showToast('⚠️ ' + e.message);
+      }
+    }
+
+    async function uploadYoutubeCookies() {
+      const f = document.getElementById('up-yt-cookies').files[0];
+      if (!f) { showToast('Hãy chọn file youtube_cookies.txt trước nhé!'); return; }
+      const fd = new FormData();
+      fd.append('file', f);
+      try {
+        const res = await api('/api/setup/youtube-cookies', { method: 'POST', body: fd });
+        document.getElementById('up-yt-cookies').value = '';
         showToast(res.message);
         loadAll();
       } catch (e) {
@@ -1105,6 +1264,7 @@
           enable_youtube_watcher: document.getElementById('cfg-yt-watch').checked,
           create_vertical: document.getElementById('cfg-create-v').checked,
           create_horizontal: document.getElementById('cfg-create-h').checked,
+          enable_broll: document.getElementById('cfg-broll').checked,
           enable_memes: document.getElementById('cfg-memes').checked,
           enable_sfx: document.getElementById('cfg-sfx').checked,
           enable_watermark: document.getElementById('cfg-wm').checked,

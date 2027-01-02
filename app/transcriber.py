@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
-from app.config import get_data_dir, get_ssd_dir
+from app.config import get_data_dir, get_ssd_dir, get_temp_dir
 
 _DETECTED_GPU_NAME: str | None = None
 _DLLS_REGISTERED = False
@@ -278,7 +278,7 @@ def transcribe_segments(
             on_warning(out["warning"])
         return out["results"]
 
-    temp_base = get_data_dir(cfg) / "temp"
+    temp_base = get_temp_dir(cfg)
     temp_base.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(dir=temp_base, prefix="whisper_job_") as tmpdir:

@@ -6,7 +6,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.config import PROJECT_ROOT, get_data_dir, get_local_source_dir, resolve_path
+from app.config import (
+    PROJECT_ROOT,
+    get_data_dir,
+    get_downloads_dir,
+    get_local_source_dir,
+    get_source_subfolders,
+    resolve_path,
+)
 from app.database import Database
 from app.disk_guard import DiskGuard
 
@@ -46,7 +53,7 @@ def is_file_write_complete(path: Path, wait_sec: float = 3.0) -> bool:
 
 
 class SourceManager:
-    """Manages BOTH local source videos and automatic/manual YouTube VOD downloads."""
+    """Manages BOTH local source videos (Livestream / Storytelling / Other) and automatic/manual YouTube VOD downloads."""
 
     def __init__(self, cfg: dict[str, Any], db: Database, disk_guard: DiskGuard) -> None:
         self.cfg = cfg
@@ -54,7 +61,8 @@ class SourceManager:
         self.disk_guard = disk_guard
         self.data_dir = get_data_dir(cfg)
         self.local_dir = get_local_source_dir(cfg)
-        self.downloads_dir = self.data_dir / "downloads"
+        self.source_subfolders = get_source_subfolders(cfg)
+        self.downloads_dir = get_downloads_dir(cfg)
         self.downloads_dir.mkdir(parents=True, exist_ok=True)
 
     def _yt_dlp_cmd(self, *args: str) -> list[str]:
@@ -80,58 +88,85 @@ class SourceManager:
             )
         return f"bestvideo[height<={max_h}][ext=mp4]+bestaudio[ext=m4a]/best[height<={max_h}][ext=mp4]/best"
 
+    def _infer_content_mode(self, path: Path) -> str:
+        low_parts = [p.lower() for p in path.parts]
+        if any("ke_chuyen" in p or "story" in p for p in low_parts):
+            return "story"
+        if any("nguon_khac" in p or "other" in p for p in low_parts):
+            return "other"
+        return "livestream"
+
     def scan_local_sources(self) -> int:
         if not self.cfg["sources"].get("enable_local_folder", True):
             return 0
         added = 0
-        if not self.local_dir.exists():
-            return 0
+        scan_targets: list[tuple[Path, str]] = [
+            (self.source_subfolders["livestream"], "livestream"),
+            (self.source_subfolders["story"], "story"),
+            (self.source_subfolders["other"], "other"),
+            (self.local_dir, "livestream"),
+        ]
+        # Backward compatibility: also scan legacy D:/VTuberAIStudio_Data/sources_local if present
+        legacy_local = self.data_dir / "sources_local"
+        if legacy_local.exists() and legacy_local.resolve() != self.local_dir.resolve():
+            scan_targets.append((legacy_local, "livestream"))
 
-        for path in sorted(self.local_dir.iterdir()):
-            if not path.is_file() or path.suffix.lower() not in VIDEO_EXTENSIONS:
+        seen_paths: set[Path] = set()
+        for folder, default_mode in scan_targets:
+            if not folder.exists():
                 continue
-            if path.name.endswith(".part") or path.name.endswith(".tmp"):
-                continue
+            for path in sorted(folder.iterdir()):
+                if not path.is_file() or path.suffix.lower() not in VIDEO_EXTENSIONS:
+                    continue
+                if path.name.endswith(".part") or path.name.endswith(".tmp"):
+                    continue
+                rp = path.resolve()
+                if rp in seen_paths:
+                    continue
+                seen_paths.add(rp)
 
-            ext_id = f"local::{path.resolve()}"
-            if self.db.get_source_by_external_id(ext_id):
-                continue
+                ext_id = f"local::{rp}"
+                if self.db.get_source_by_external_id(ext_id):
+                    continue
 
-            if not is_file_write_complete(path, wait_sec=3.0):
+                if not is_file_write_complete(path, wait_sec=3.0):
+                    self.db.log(
+                        "sources",
+                        f"File local '{path.name}' đang được ghi (chưa kết thúc) — sẽ kiểm tra lại ở lượt sau.",
+                    )
+                    continue
+
+                chat_path = None
+                for cand in [
+                    path.with_suffix(".live_chat.json"),
+                    path.with_name(f"{path.stem}.live_chat.json"),
+                ]:
+                    if cand.exists():
+                        chat_path = str(cand.resolve())
+                        break
+
+                duration = probe_video_duration(path)
+                if duration <= 0:
+                    continue
+                size_bytes = path.stat().st_size
+                mode = default_mode if default_mode != "livestream" else self._infer_content_mode(path)
+                self.db.upsert_source(
+                    source_type="local",
+                    content_mode=mode,
+                    external_id=ext_id,
+                    title=path.stem,
+                    file_path=str(rp),
+                    chat_path=chat_path,
+                    duration_sec=duration,
+                    file_size_bytes=size_bytes,
+                    status="queued",
+                )
+                mode_label = "Kể chuyện (Story)" if mode == "story" else "Livestream/Highlight"
                 self.db.log(
                     "sources",
-                    f"File local '{path.name}' đang được ghi (chưa kết thúc) — sẽ kiểm tra lại ở lượt sau.",
+                    f"Phát hiện video nguồn [{mode_label}]: {path.name} ({duration/60:.1f} phút).",
                 )
-                continue
-
-            chat_path = None
-            for cand in [
-                path.with_suffix(".live_chat.json"),
-                path.with_name(f"{path.stem}.live_chat.json"),
-            ]:
-                if cand.exists():
-                    chat_path = str(cand.resolve())
-                    break
-
-            duration = probe_video_duration(path)
-            if duration <= 0:
-                continue
-            size_bytes = path.stat().st_size
-            self.db.upsert_source(
-                source_type="local",
-                external_id=ext_id,
-                title=path.stem,
-                file_path=str(path.resolve()),
-                chat_path=chat_path,
-                duration_sec=duration,
-                file_size_bytes=size_bytes,
-                status="queued",
-            )
-            self.db.log(
-                "sources",
-                f"Phát hiện video source hoàn chỉnh trên máy: {path.name} ({duration/60:.1f} phút).",
-            )
-            added += 1
+                added += 1
         return added
 
     def _fetch_video_info(self, url: str) -> dict[str, Any] | None:
@@ -154,7 +189,11 @@ class SourceManager:
             return True
         return False
 
-    def enqueue_manual_youtube_url(self, url: str) -> tuple[bool, str, int | None]:
+    def enqueue_manual_youtube_url(
+        self,
+        url: str,
+        content_mode: str = "livestream",
+    ) -> tuple[bool, str, int | None]:
         """Allow remote queueing of a specific YouTube video/VOD link from Discord or Web UI."""
         url = (url or "").strip()
         if not url.startswith("http"):
@@ -173,16 +212,19 @@ class SourceManager:
             return True, f"Video '{existing['title']}' đã có sẵn trong danh sách (#{existing['id']}, trạng thái: {existing['status']}).", int(existing["id"])
         title = meta.get("title") or f"YouTube VOD {vid_id}"
         dur = float(meta.get("duration") or 0)
+        clean_mode = content_mode if content_mode in ("livestream", "story", "other") else "livestream"
         src_id = self.db.upsert_source(
             source_type="youtube",
+            content_mode=clean_mode,
             external_id=ext_id,
             title=title,
             url=f"https://www.youtube.com/watch?v={vid_id}",
             duration_sec=dur,
             status="queued",
         )
-        self.db.log("sources", f"Đã thêm VOD YouTube thủ công từ xa: '{title}' ({dur/60:.1f} phút).")
-        return True, f"Đã xếp hàng VOD '{title}' ({dur/60:.1f} phút) — AI sẽ tự động tải & cắt clip!", src_id
+        mode_lbl = "Kể chuyện" if clean_mode == "story" else "Livestream/Highlight"
+        self.db.log("sources", f"Đã thêm VOD YouTube [{mode_lbl}] từ xa: '{title}' ({dur/60:.1f} phút).")
+        return True, f"Đã xếp hàng [{mode_lbl}] '{title}' ({dur/60:.1f} phút) — AI sẽ tự động tải & cắt clip!", src_id
 
     def scan_youtube_streams(self) -> int:
         if not self.cfg["sources"].get("enable_youtube_watcher", True):

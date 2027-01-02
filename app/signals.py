@@ -129,16 +129,47 @@ def detect_candidate_windows(
     chat_path: str | Path | None = None,
     window_sec: int = 90,
     max_candidates: int = 12,
+    content_mode: str = "livestream",
 ) -> list[CandidateWindow]:
-    """Identify the highest-energy windows across a livestream VOD using audio + live chat."""
+    """Identify the best candidate windows across a VOD:
+    - `livestream`: high-energy audio + live chat peaks.
+    - `story`: chronological narrative windows preserving full storytelling arc (never skips 0:00 intro).
+    """
     audio_curve = compute_audio_energy_per_second(video_path, duration_sec)
     total_secs = len(audio_curve)
     if duration_sec <= 0:
         duration_sec = float(total_secs)
 
+    # Storytelling mode: preserve chronological narrative flow with generous overlap
+    if content_mode == "story":
+        story_win = max(window_sec, 120)
+        windows: list[CandidateWindow] = []
+        if total_secs <= story_win * max_candidates:
+            step = max(75, story_win - 20)
+            for start in range(0, total_secs, step):
+                end = min(total_secs, start + story_win)
+                if start > 0 and (end - start) < 15:
+                    continue
+                seg = audio_curve[start:end]
+                # Reward steady speaking activity rather than brief screams
+                speech_density = float(np.mean(seg > 0.15) * 6.0 + np.mean(seg)) if len(seg) else 0.0
+                windows.append(CandidateWindow(float(start), float(end), round(speech_density, 3), round(speech_density, 3), 0.0, []))
+            return windows[:max_candidates]
+
+        # Long storytelling video: evenly sample key chronological chapters biased toward active speech
+        step = max(story_win, total_secs // max_candidates)
+        for start in range(0, total_secs, step):
+            end = min(total_secs, start + story_win)
+            if end - start < 20:
+                continue
+            seg = audio_curve[start:end]
+            speech_density = float(np.mean(seg > 0.15) * 6.0 + np.mean(seg))
+            windows.append(CandidateWindow(float(start), float(end), round(speech_density, 3), round(speech_density, 3), 0.0, []))
+        return windows[:max_candidates]
+
     # Short videos (< 20 min): cover the whole video in overlapping windows
     if total_secs <= 1200:
-        windows: list[CandidateWindow] = []
+        windows = []
         step = max(60, window_sec - 15)
         for start in range(0, total_secs, step):
             end = min(total_secs, start + window_sec)

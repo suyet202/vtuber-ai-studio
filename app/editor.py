@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from app.assets import AssetLibrary
-from app.config import get_data_dir, get_ssd_dir
+from app.config import get_data_dir, get_ssd_dir, get_temp_dir
 
 
 def _has_nvenc() -> bool:
@@ -203,7 +203,7 @@ class VideoEditor:
         self.assets = assets or AssetLibrary(cfg)
         self.data_dir = get_data_dir(cfg)
         self.ssd_dir = get_ssd_dir(cfg)
-        self.temp_dir = self.data_dir / "temp"
+        self.temp_dir = get_temp_dir(cfg)
         self.temp_dir.mkdir(parents=True, exist_ok=True)
 
         ssd_cascade = self.ssd_dir / "models" / "lbpcascade_animeface.xml"
@@ -249,19 +249,24 @@ class VideoEditor:
         clip_duration: float,
         max_memes: int,
         max_sfx: int,
-    ) -> tuple[list[tuple[float, Path]], list[tuple[float, Path]]]:
+        max_broll: int = 0,
+    ) -> tuple[list[tuple[float, Path]], list[tuple[float, Path]], list[tuple[float, Path]]]:
         acfg = self.cfg.get("assets", {})
         enable_memes = bool(acfg.get("enable_memes", True))
         enable_sfx = bool(acfg.get("enable_sfx", True))
+        enable_broll = bool(acfg.get("enable_broll", True))
 
         meme_events: list[tuple[float, Path]] = []
         sfx_events: list[tuple[float, Path]] = []
+        broll_events: list[tuple[float, Path]] = []
         used_memes: set[Path] = set()
         used_sfx: set[Path] = set()
+        used_broll: set[Path] = set()
 
         sorted_cues = sorted(effect_cues or [], key=lambda c: float(c.get("at_sec", 0)))
         last_meme_t = -99.0
         last_sfx_t = -99.0
+        last_broll_t = -99.0
 
         for cue in sorted_cues:
             raw_t = float(cue.get("at_sec", 0))
@@ -269,6 +274,19 @@ class VideoEditor:
             if rel_t < 1.5 or rel_t > max(2.0, clip_duration - 2.5):
                 continue
             mood = str(cue.get("mood") or "funny").lower()
+
+            if (
+                enable_broll
+                and max_broll > 0
+                and cue.get("use_broll", False)
+                and len(broll_events) < max_broll
+                and (rel_t - last_broll_t >= 9.0)
+            ):
+                b_path = self.assets.pick_broll(mood, exclude=used_broll)
+                if b_path:
+                    broll_events.append((round(rel_t, 2), b_path))
+                    used_broll.add(b_path)
+                    last_broll_t = rel_t
 
             if enable_memes and cue.get("use_meme", True) and len(meme_events) < max_memes and (rel_t - last_meme_t >= 7.0):
                 m_path = self.assets.pick_meme(mood, exclude=used_memes)
@@ -284,7 +302,7 @@ class VideoEditor:
                     used_sfx.add(s_path)
                     last_sfx_t = rel_t
 
-        return meme_events, sfx_events
+        return meme_events, sfx_events, broll_events
 
     def _apply_effects_and_watermark(
         self,
@@ -296,15 +314,18 @@ class VideoEditor:
         sfx_events: list[tuple[float, Path]],
         ass_subtitle_file: Path | None = None,
         work_dir: Path | None = None,
+        broll_events: list[tuple[float, Path]] | None = None,
     ) -> Path:
-        """Overlay optional ASS subtitles, Meme clips (green-screen colorkey), SFX audio,
+        """Overlay optional reusable B-Roll cutaways (muted to preserve narration),
+        ASS subtitles, Meme clips (green-screen colorkey), SFX audio,
         and Logo watermark in a SINGLE combined FFmpeg encode pass.
         """
         acfg = self.cfg.get("assets", {})
         logo_path = self.assets.get_logo_path() if acfg.get("enable_watermark", True) else None
         has_ass = ass_subtitle_file is not None and ass_subtitle_file.exists()
+        broll_list = broll_events or []
 
-        if not has_ass and not meme_events and not sfx_events and not logo_path:
+        if not has_ass and not broll_list and not meme_events and not sfx_events and not logo_path:
             return _move_or_stream_copy(base_video, out_path)
 
         sfx_vol = float(acfg.get("sfx_volume", 0.55))
@@ -314,6 +335,30 @@ class VideoEditor:
         inputs: list[str] = ["-threads", self.ffmpeg_threads, "-i", str(base_video.resolve())]
         fc_parts: list[str] = []
         v_curr = "0:v"
+        next_idx = 1
+
+        # 1. Reusable B-Roll Cutaway scenes (muted, placed BEFORE ASS subtitles so text stays crisp!)
+        for b_i, (t_sec, b_path) in enumerate(broll_list):
+            inputs.extend(["-i", str(b_path.resolve())])
+            idx = next_idx
+            next_idx += 1
+            if canvas_w <= 1080:
+                # Vertical 9:16: sleek centered B-Roll frame above subtitles
+                bw, bh = canvas_w, int(canvas_h * 0.48)
+                pos_x, pos_y = "0", str(int(canvas_h * 0.22))
+            else:
+                # Horizontal 16:9: full-screen cutaway
+                bw, bh = canvas_w, canvas_h
+                pos_x, pos_y = "0", "0"
+            fc_parts.append(
+                f"[{idx}:v]trim=duration=3.5,setpts=PTS-STARTPTS+{t_sec:.2f}/TB,"
+                f"scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},fps=30[bv{b_i}]"
+            )
+            v_next = f"vb{b_i}"
+            fc_parts.append(
+                f"[{v_curr}][bv{b_i}]overlay={pos_x}:{pos_y}:enable='between(t,{t_sec:.2f},{t_sec + 3.5:.2f})':eof_action=pass[{v_next}]"
+            )
+            v_curr = v_next
 
         if has_ass and ass_subtitle_file is not None:
             # Using bare filename + cwd=ass_subtitle_file.parent avoids Windows 'D:\' colon escaping bugs in libass!
@@ -324,8 +369,6 @@ class VideoEditor:
         if has_base_audio:
             fc_parts.append("[0:a]aresample=48000,aformat=channel_layouts=stereo[a0]")
             audio_labels.append("[a0]")
-
-        next_idx = 1
 
         if logo_path and logo_path.exists():
             inputs.extend(["-i", str(logo_path.resolve())])
@@ -415,7 +458,7 @@ class VideoEditor:
         try:
             subprocess.run(cmd, cwd=run_cwd, check=True, capture_output=True, timeout=1200)
         except Exception:
-            # Safe fallback: if a user-dropped meme/SFX file is corrupted, still deliver clean base video!
+            # Safe fallback: if a user-dropped meme/SFX/B-Roll file is corrupted, still deliver clean base video!
             _move_or_stream_copy(base_video, out_path)
         return out_path
 
@@ -515,12 +558,13 @@ class VideoEditor:
             if float(w["end"]) >= start_sec and float(w["start"]) <= end_sec
         ]
 
-        meme_events, sfx_events = self._resolve_effect_events(
+        meme_events, sfx_events, broll_events = self._resolve_effect_events(
             effect_cues=effect_cues or [],
             clip_start_sec=start_sec,
             clip_duration=duration,
             max_memes=int(acfg.get("max_memes_per_vertical", 2)),
             max_sfx=int(acfg.get("max_sfx_per_vertical", 3)),
+            max_broll=int(acfg.get("max_broll_per_vertical", 2)),
         )
 
         with tempfile.TemporaryDirectory(dir=self.temp_dir, prefix="vert_") as tmp:
@@ -557,7 +601,9 @@ class VideoEditor:
                     "[bg][fg]overlay=(W-w)/2:(H-h)/2[base]"
                 )
 
-            if has_ass:
+            # If B-Roll is overlaid in pass 2, defer ASS subtitles to pass 2 so subs stay cleanly above B-Roll!
+            defer_ass_to_effects = has_ass and bool(broll_events)
+            if has_ass and not defer_ass_to_effects:
                 fc += ";[base]ass=subs.ass[vout]"
             else:
                 fc += ";[base]copy[vout]"
@@ -612,7 +658,9 @@ class VideoEditor:
                 canvas_h=1920,
                 meme_events=meme_events,
                 sfx_events=sfx_events,
+                ass_subtitle_file=ass_file if defer_ass_to_effects else None,
                 work_dir=tmp_dir,
+                broll_events=broll_events,
             )
         return out_path, layout_used
 
@@ -743,6 +791,7 @@ class VideoEditor:
                                 "mood": cue.get("mood", "funny"),
                                 "use_meme": cue.get("use_meme", True),
                                 "use_sfx": cue.get("use_sfx", True),
+                                "use_broll": cue.get("use_broll", False),
                             }
                         )
 
@@ -877,15 +926,16 @@ class VideoEditor:
                     clip_duration=running_offset,
                 )
 
-            meme_events, sfx_events = self._resolve_effect_events(
+            meme_events, sfx_events, broll_events = self._resolve_effect_events(
                 effect_cues=compiled_cues,
                 clip_start_sec=0.0,
                 clip_duration=running_offset,
                 max_memes=int(acfg.get("max_memes_per_horizontal", 6)),
                 max_sfx=int(acfg.get("max_sfx_per_horizontal", 10)),
+                max_broll=int(acfg.get("max_broll_per_horizontal", 6)),
             )
 
-            # Single combined post-concat pass (ASS subtitles + watermark + green-screen memes + SFX)
+            # Single combined post-concat pass (B-Roll + ASS subtitles + watermark + green-screen memes + SFX)
             self._apply_effects_and_watermark(
                 base_video=merged,
                 out_path=out_path,
@@ -895,6 +945,7 @@ class VideoEditor:
                 sfx_events=sfx_events,
                 ass_subtitle_file=ass_file,
                 work_dir=tmp_dir,
+                broll_events=broll_events,
             )
 
         return out_path, intro_duration_sec

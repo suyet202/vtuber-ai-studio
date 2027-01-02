@@ -12,3 +12,6 @@ sources/local/*.mov
 sources/local/*.webm
 sources/local/*.flv
 vtuber-ai-studio.zip
+
+tools/
+install_log.txt

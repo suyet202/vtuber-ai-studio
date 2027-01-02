@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+import mimetypes
+import re
 import secrets
 import threading
 from pathlib import Path
 from typing import Any
 
 import psutil
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
-from app.config import load_config, save_config
+from app.config import PROJECT_ROOT, get_source_subfolders, load_config, save_config
 from app.pipeline import StudioPipeline, is_obs_running
 from app.setup_wizard import (
     auto_provision_discord_channels,
@@ -30,6 +32,7 @@ class ReferenceRequest(BaseModel):
 
 class ManualSourceUrlRequest(BaseModel):
     url: str
+    content_mode: str = "livestream"
 
 
 class ClipUpdateRequest(BaseModel):
@@ -80,6 +83,7 @@ class SettingsUpdateRequest(BaseModel):
     local_source_dir: str | None = None
     assets_root_dir: str | None = None
     description_links: str | None = None
+    enable_broll: bool | None = None
     enable_memes: bool | None = None
     enable_sfx: bool | None = None
     enable_watermark: bool | None = None
@@ -94,7 +98,7 @@ def create_app(
     discord_manager: Any = None,
     tunnel_manager: Any = None,
 ) -> FastAPI:
-    app = FastAPI(title="VTuber AI Studio", version="1.2.0")
+    app = FastAPI(title="VTuber AI Studio", version="1.3.0")
 
     @app.middleware("http")
     async def optional_pin_auth_middleware(request: Request, call_next: Any) -> Any:
@@ -211,17 +215,20 @@ def create_app(
                 "openai_model": lcfg.get("openai_model", "gpt-4o-mini"),
                 "has_openai_key": has_openai,
                 "data_dir": cfg["general"].get("data_dir", "D:/VTuberAIStudio_Data"),
-                "local_source_dir": cfg["general"].get("local_source_dir", "D:/VTuberAIStudio_Data/sources_local"),
-                "assets_root_dir": acfg.get("root_dir", "D:/VTuberAIStudio_Data/assets"),
+                "local_source_dir": cfg["general"].get("local_source_dir", "D:/VTuberAIStudio_Data/1_NGUON_VIDEO"),
+                "assets_root_dir": acfg.get("root_dir", "D:/VTuberAIStudio_Data/2_KHO_TAI_NGUYEN_DUNG_LAI"),
                 "resolved_local_source_dir": str(pipeline.sources.local_dir),
                 "description_links": ccfg.get("description_links", ""),
+                "enable_broll": acfg.get("enable_broll", True),
                 "enable_memes": acfg.get("enable_memes", True),
                 "enable_sfx": acfg.get("enable_sfx", True),
                 "enable_watermark": acfg.get("enable_watermark", True),
                 "enable_intro_outro": acfg.get("enable_intro_outro", True),
                 "has_access_token": bool((wcfg.get("access_token") or "").strip()),
                 "enable_cloudflare_tunnel": bool(wcfg.get("enable_cloudflare_tunnel", False)),
+                "has_youtube_cookies": (PROJECT_ROOT / "credentials" / "youtube_cookies.txt").exists(),
             },
+            "recovery": getattr(pipeline, "last_recovery_summary", {}),
         }
 
     # ---------- 1-Click Zero-Code Setup Wizard Routes ----------
@@ -283,6 +290,17 @@ def create_app(
         except Exception as e:
             raise HTTPException(status_code=400, detail=str(e))
 
+    @app.post("/api/setup/youtube-cookies")
+    async def setup_youtube_cookies(file: UploadFile = File(...)) -> dict[str, Any]:
+        raw = await file.read()
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="File cookies không hợp lệ (rỗng hoặc > 5MB).")
+        dest = PROJECT_ROOT / "credentials" / "youtube_cookies.txt"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(raw)
+        pipeline.db.log("setup", "🍪 Đã cập nhật file youtube_cookies.txt giúp yt-dlp tải YouTube không bị chặn bot.")
+        return {"ok": True, "message": "✅ Đã lưu file youtube_cookies.txt thành công!"}
+
     # ---------- Remote Cloudflare HTTPS Tunnel ----------
     @app.post("/api/tunnel/start")
     def start_remote_tunnel() -> dict[str, Any]:
@@ -302,7 +320,7 @@ def create_app(
             tunnel_manager.stop()
         return {"ok": True, "message": "Đã đóng đường hầm điều khiển từ xa."}
 
-    # ---------- Assets & Remote Browser Asset Upload ----------
+    # ---------- Assets & Remote Browser Asset Upload (Drawer 2: B-Roll, SFX, Meme, Logo/Intro/Outro) ----------
     @app.get("/api/assets")
     def get_assets() -> dict[str, Any]:
         return pipeline.assets.summary()
@@ -314,8 +332,8 @@ def create_app(
         file: UploadFile = File(...),
     ) -> dict[str, Any]:
         raw = await file.read()
-        if len(raw) > 150 * 1024 * 1024:
-            raise HTTPException(status_code=400, detail="File quá lớn (tối đa 150 MB mỗi nguyên liệu).")
+        if len(raw) > 250 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="File quá lớn (tối đa 250 MB mỗi nguyên liệu).")
         try:
             saved = pipeline.assets.save_uploaded_asset(
                 asset_kind=kind,
@@ -323,7 +341,7 @@ def create_app(
                 original_filename=file.filename or "asset.mp4",
                 content=raw,
             )
-            pipeline.db.log("assets", f"Đã tải lên nguyên liệu mới từ trình duyệt: {saved.name} ({kind}/{mood}).")
+            pipeline.db.log("assets", f"Đã tải lên kho tài nguyên dùng lại: {saved.name} ({kind}/{mood}).")
             return {
                 "ok": True,
                 "saved_name": saved.name,
@@ -333,7 +351,31 @@ def create_app(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-    # ---------- Pipeline & Sources ----------
+    @app.get("/api/assets/file")
+    def preview_asset_file(
+        kind: str = Query(...),
+        category: str = Query(""),
+        filename: str = Query(...),
+    ) -> FileResponse:
+        target = pipeline.assets.resolve_asset_file(kind, category, filename)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy file tài nguyên")
+        mt, _ = mimetypes.guess_type(str(target))
+        return FileResponse(str(target), media_type=mt or "application/octet-stream")
+
+    @app.delete("/api/assets/file")
+    def remove_asset_file(
+        kind: str = Query(...),
+        category: str = Query(""),
+        filename: str = Query(...),
+    ) -> dict[str, Any]:
+        ok = pipeline.assets.delete_asset(kind, category, filename)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Không tìm thấy file cần xóa")
+        pipeline.db.log("assets", f"Đã xóa tài nguyên '{filename}' khỏi kho {kind}/{category}.")
+        return {"ok": True, "assets": pipeline.assets.summary()}
+
+    # ---------- Pipeline & Sources (Drawer 1: Livestream vs Storytelling) ----------
     @app.post("/api/trigger")
     def trigger_scan() -> dict[str, Any]:
         full, cnt, lim = pipeline.is_queue_full()
@@ -360,11 +402,40 @@ def create_app(
 
     @app.post("/api/sources/add-url")
     def add_manual_source_url(req: ManualSourceUrlRequest) -> dict[str, Any]:
-        ok, msg, src_id = pipeline.sources.enqueue_manual_youtube_url(req.url)
+        ok, msg, src_id = pipeline.sources.enqueue_manual_youtube_url(
+            req.url, content_mode=req.content_mode
+        )
         if not ok:
             raise HTTPException(status_code=400, detail=msg)
         pipeline.trigger_now()
         return {"ok": True, "id": src_id, "message": msg}
+
+    @app.post("/api/sources/upload")
+    async def upload_local_source(
+        content_mode: str = Form("story"),
+        file: UploadFile = File(...),
+    ) -> dict[str, Any]:
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(file.filename or "source.mp4").name).strip("_")
+        if not safe_name or Path(safe_name).suffix.lower() not in {".mp4", ".mkv", ".mov", ".webm", ".flv", ".ts", ".m4v"}:
+            raise HTTPException(status_code=400, detail="Chỉ hỗ trợ file video (.mp4, .mkv, .mov, .webm).")
+        subs = get_source_subfolders(load_config())
+        mode_key = content_mode if content_mode in subs else "other"
+        dest_dir = subs[mode_key]
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / safe_name
+        with dest.open("wb") as out_f:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                out_f.write(chunk)
+        pipeline.db.log("sources", f"Đã tải video nguồn [{mode_key}] lên Ngăn 1: {dest.name}")
+        pipeline.trigger_now()
+        return {
+            "ok": True,
+            "saved_path": str(dest),
+            "message": f"✅ Đã đưa '{dest.name}' vào Ngăn 1 ({dest_dir.name}) — AI sẽ tự động quét & cắt!",
+        }
 
     # ---------- Clips Approval & Reject with Reason ----------
     @app.get("/api/clips")
@@ -535,6 +606,8 @@ def create_app(
 
         if req.description_links is not None:
             cfg.setdefault("content", {})["description_links"] = req.description_links.strip()
+        if req.enable_broll is not None:
+            cfg.setdefault("assets", {})["enable_broll"] = req.enable_broll
         if req.enable_memes is not None:
             cfg.setdefault("assets", {})["enable_memes"] = req.enable_memes
         if req.enable_sfx is not None:

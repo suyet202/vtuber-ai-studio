@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import ctypes
 import os
 import re
 import shutil
@@ -78,19 +79,53 @@ def get_ssd_dir(cfg: dict[str, Any]) -> Path:
 
 
 def get_data_dir(cfg: dict[str, Any]) -> Path:
-    """Directory pinned on the 1TB HDD (D:) for downloaded VODs, FFmpeg scratch, and rendered clips."""
+    """Root directory pinned on the 1TB HDD (D:) holding the clean 3-drawer workspace."""
     raw = cfg.get("general", {}).get("data_dir", "data")
     return resolve_media_path(raw, "data")
 
 
+def get_cache_dir(cfg: dict[str, Any]) -> Path:
+    """Hidden technical cache directory (.system_cache) keeping D: root ultra-clean."""
+    return get_data_dir(cfg) / ".system_cache"
+
+
+def get_downloads_dir(cfg: dict[str, Any]) -> Path:
+    return get_cache_dir(cfg) / "downloads"
+
+
+def get_temp_dir(cfg: dict[str, Any]) -> Path:
+    return get_cache_dir(cfg) / "temp"
+
+
 def get_local_source_dir(cfg: dict[str, Any]) -> Path:
-    raw = cfg.get("general", {}).get("local_source_dir", "sources/local")
-    return resolve_media_path(raw, "sources/local")
+    raw = cfg.get("general", {}).get("local_source_dir", "data/1_NGUON_VIDEO")
+    return resolve_media_path(raw, "data/1_NGUON_VIDEO")
+
+
+def get_source_subfolders(cfg: dict[str, Any]) -> dict[str, Path]:
+    base = get_local_source_dir(cfg)
+    return {
+        "livestream": base / "1_Livestream_Highlight",
+        "story": base / "2_Ke_Chuyen_Story",
+        "other": base / "3_Nguon_Khac",
+    }
 
 
 def get_assets_dir(cfg: dict[str, Any]) -> Path:
-    raw = cfg.get("assets", {}).get("root_dir", "assets")
-    return resolve_media_path(raw, "assets")
+    raw = cfg.get("assets", {}).get("root_dir", "data/2_KHO_TAI_NGUYEN_DUNG_LAI")
+    return resolve_media_path(raw, "data/2_KHO_TAI_NGUYEN_DUNG_LAI")
+
+
+def get_output_clips_dir(cfg: dict[str, Any]) -> Path:
+    return get_data_dir(cfg) / "3_VIDEO_XUAT_RA"
+
+
+def get_vertical_clips_dir(cfg: dict[str, Any]) -> Path:
+    return get_output_clips_dir(cfg) / "1_Shorts_Doc_9_16"
+
+
+def get_horizontal_clips_dir(cfg: dict[str, Any]) -> Path:
+    return get_output_clips_dir(cfg) / "2_Video_Ngang_16_9"
 
 
 def load_config() -> dict[str, Any]:
@@ -158,39 +193,64 @@ def build_clip_description(
     return "\n".join(cleaned).strip()
 
 
+def _hide_dir_windows(path: Path) -> None:
+    if os.name == "nt" and path.exists():
+        try:
+            ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x02)
+        except Exception:
+            pass
+
+
 def _ensure_runtime_dirs(cfg: dict[str, Any]) -> None:
     ssd_dir = get_ssd_dir(cfg)
     data_dir = get_data_dir(cfg)
+    cache_dir = get_cache_dir(cfg)
     local_dir = get_local_source_dir(cfg)
+    src_subs = get_source_subfolders(cfg)
     assets_dir = get_assets_dir(cfg)
+    out_v = get_vertical_clips_dir(cfg)
+    out_h = get_horizontal_clips_dir(cfg)
 
     for sub in [
         ssd_dir,
         ssd_dir / "models",
         ssd_dir / "models" / "whisper",
         data_dir,
-        data_dir / "downloads",
-        data_dir / "clips" / "vertical",
-        data_dir / "clips" / "horizontal",
-        data_dir / "temp",
-        data_dir / "models",
-        data_dir / "logs",
+        # Hidden technical cache keeping D: super clean
+        cache_dir / "downloads",
+        cache_dir / "temp",
+        cache_dir / "logs",
+        cache_dir / "models",
+        # Drawer 1: Sources (Livestream vs Storytelling)
         local_dir,
-        assets_dir / "memes" / "funny",
-        assets_dir / "memes" / "shock",
-        assets_dir / "memes" / "fail",
-        assets_dir / "memes" / "hype",
-        assets_dir / "sfx" / "funny",
-        assets_dir / "sfx" / "shock",
-        assets_dir / "sfx" / "fail",
-        assets_dir / "sfx" / "hype",
-        assets_dir / "overlays",
-        assets_dir / "intro_outro",
+        src_subs["livestream"],
+        src_subs["story"],
+        src_subs["other"],
+        # Drawer 2: Reusable Assets (B-Roll, SFX, Memes, Intro/Outro/Logo)
+        assets_dir / "1_Phan_Canh_BRoll" / "hai_huoc",
+        assets_dir / "1_Phan_Canh_BRoll" / "kich_tinh",
+        assets_dir / "1_Phan_Canh_BRoll" / "bat_ngo",
+        assets_dir / "1_Phan_Canh_BRoll" / "chill_buon",
+        assets_dir / "1_Phan_Canh_BRoll" / "chuyen_canh",
+        assets_dir / "2_SFX_Am_Thanh" / "funny",
+        assets_dir / "2_SFX_Am_Thanh" / "shock",
+        assets_dir / "2_SFX_Am_Thanh" / "fail",
+        assets_dir / "2_SFX_Am_Thanh" / "hype",
+        assets_dir / "3_Meme_Hieu_Ung" / "funny",
+        assets_dir / "3_Meme_Hieu_Ung" / "shock",
+        assets_dir / "3_Meme_Hieu_Ung" / "fail",
+        assets_dir / "3_Meme_Hieu_Ung" / "hype",
+        assets_dir / "4_Intro_Outro_Logo",
+        # Drawer 3: Rendered Outputs
+        out_v,
+        out_h,
         PROJECT_ROOT / "credentials",
     ]:
         sub.mkdir(parents=True, exist_ok=True)
 
-    # Seamless v1.1 -> v1.2 migration: preserve existing studio.db & cascade XML onto SSD
+    _hide_dir_windows(cache_dir)
+
+    # Seamless v1.1 -> v1.3 migration: preserve existing studio.db & cascade XML onto SSD
     target_db = ssd_dir / "studio.db"
     if not target_db.exists():
         for legacy_db in (data_dir / "studio.db", PROJECT_ROOT / "data" / "studio.db"):
@@ -205,6 +265,7 @@ def _ensure_runtime_dirs(cfg: dict[str, Any]) -> None:
     if not target_xml.exists():
         for legacy_xml in (
             data_dir / "models" / "lbpcascade_animeface.xml",
+            cache_dir / "models" / "lbpcascade_animeface.xml",
             PROJECT_ROOT / "data" / "models" / "lbpcascade_animeface.xml",
         ):
             if legacy_xml.exists() and legacy_xml.resolve() != target_xml.resolve():

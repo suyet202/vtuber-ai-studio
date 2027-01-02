@@ -9,7 +9,16 @@ from typing import Any, Callable
 import psutil
 
 from app.assets import AssetLibrary
-from app.config import build_clip_description, get_data_dir, get_ssd_dir, load_config
+from app.config import (
+    build_clip_description,
+    get_data_dir,
+    get_downloads_dir,
+    get_horizontal_clips_dir,
+    get_ssd_dir,
+    get_temp_dir,
+    get_vertical_clips_dir,
+    load_config,
+)
 from app.database import Database
 from app.disk_guard import DiskGuard
 from app.editor import VideoEditor
@@ -109,8 +118,8 @@ def build_chapter_lines(valid_segs: list[dict[str, Any]], intro_offset_sec: floa
 
 class StudioPipeline:
     """Always-on 24/7 sequential GTX 1660 (6GB VRAM) + 16GB RAM orchestrator.
-    Automatically pauses creating new clips whenever unpublished clips reach `max_unpublished_clips` (default 5),
-    and wakes right back up as soon as the user approves or rejects clips below the cap.
+    Automatically recovers interrupted jobs after power loss, enforces the 5-clip unpublished cap,
+    and adapts cutting strategy between Livestream Highlights and Storytelling sources.
     """
 
     def __init__(self, uploader_manager: Any = None) -> None:
@@ -132,6 +141,9 @@ class StudioPipeline:
         self.current_job: str = ""
         self._notified_queue_full: bool = False
         self.on_queue_full_notify: Callable[[int, int], None] | None = None
+        self.last_recovery_summary: dict[str, int] = self.db.recover_interrupted_jobs(
+            downloads_dir=get_downloads_dir(self.cfg)
+        )
 
     def reload_config(self) -> None:
         with self._lock:
@@ -161,7 +173,7 @@ class StudioPipeline:
     def run_forever(self) -> None:
         self.db.log(
             "system",
-            "VTuber AI Studio v1.2 (24/7) đã khởi động — Tự tách ổ SSD/HDD & tự dừng khi đủ 5 video chờ duyệt.",
+            "VTuber AI Studio v1.3 (24/7 Win10 LTSC) đã khởi động — Tự phục hồi sau mất điện, Kho 3 ngăn & tự dừng khi đủ 5 video chờ duyệt.",
         )
         while not self._stop_event.is_set():
             try:
@@ -260,6 +272,7 @@ class StudioPipeline:
         source = self.db.get_source_by_external_id(source["external_id"]) or source
         video_path = Path(source["file_path"])
         chat_path = source.get("chat_path")
+        content_mode = (source.get("content_mode") or "livestream").strip().lower()
         duration = float(source.get("duration_sec") or 0) or probe_video_duration(video_path)
 
         required_render_budget = max(int(2.5 * (1024 ** 3)), int(video_path.stat().st_size * 0.45))
@@ -270,18 +283,20 @@ class StudioPipeline:
             return
 
         self.db.update_source(src_id, status="processing", error_message=None)
-        self.db.log("pipeline", f"Bắt đầu xử lý nguồn: {title} ({duration/60:.1f} phút)")
+        mode_tag = "Kể chuyện (Story)" if content_mode == "story" else "Livestream/Highlight"
+        self.db.log("pipeline", f"Bắt đầu xử lý nguồn [{mode_tag}]: {title} ({duration/60:.1f} phút)")
 
         try:
-            # Step 1: Audio + Chat Highlight Scan (CPU only, 0 VRAM)
+            # Step 1: Audio + Chat Highlight Scan (or chronological narrative windows for storytelling)
             self.current_state = "analyzing_signals"
-            self.current_job = f"Quét đỉnh âm thanh & chat: {title}"
+            self.current_job = f"Quét mạch truyện/âm thanh [{mode_tag}]: {title}"
             candidates = detect_candidate_windows(
                 video_path=video_path,
                 duration_sec=duration,
                 chat_path=chat_path,
                 window_sec=100,
                 max_candidates=14,
+                content_mode=content_mode,
             )
             if not candidates:
                 raise RuntimeError("Không tìm thấy phân đoạn âm thanh hợp lệ trong video.")
@@ -289,10 +304,11 @@ class StudioPipeline:
             # Step 2: Faster-Whisper Vietnamese Transcription (gpu_lock + isolated subprocess -> 100% VRAM freed)
             self.current_state = "transcribing"
             self.current_job = f"Faster-Whisper bóc thoại tiếng Việt ({len(candidates)} phân đoạn)"
-            data_dir = get_data_dir(self.cfg)
+            temp_dir = get_temp_dir(self.cfg)
+            temp_dir.mkdir(parents=True, exist_ok=True)
             candidates_payload: list[dict[str, Any]] = []
 
-            with tempfile.TemporaryDirectory(dir=data_dir / "temp", prefix="asr_") as tmp:
+            with tempfile.TemporaryDirectory(dir=temp_dir, prefix="asr_") as tmp:
                 tmp_path = Path(tmp)
                 tasks = []
                 for idx, cand in enumerate(candidates):
@@ -329,9 +345,9 @@ class StudioPipeline:
 
             all_words = deduplicate_overlapping_words(candidates, by_id)
 
-            # Step 3: Hybrid Brain (Cloud Teacher or Local Ollama Student) selects clips + titles + Meme/SFX cues
+            # Step 3: Hybrid Brain (Cloud Teacher or Local Ollama Student) selects clips + titles + B-Roll/Meme/SFX cues
             self.current_state = "llm_selecting"
-            self.current_job = "AI chọn đoạn highlight, tự viết tiêu đề & chấm điểm chèn Meme/SFX"
+            self.current_job = "AI chọn đoạn hay, tự viết tiêu đề & chấm điểm chèn Phân cảnh/Meme/SFX"
             if not self.brain.ensure_running():
                 raise RuntimeError("Chưa kết nối được Ollama (cổng 11434) hoặc Gemini API.")
 
@@ -362,10 +378,13 @@ class StudioPipeline:
                 create_horizontal=bool(ecfg.get("create_horizontal", True)),
                 h_min_sec=h_min,
                 h_max_sec=h_max,
+                content_mode=content_mode,
             )
             self.brain.unload_model()
 
-            # Step 4A: Render Vertical 9:16 Clips (respecting the strict 5-unpublished-clips ceiling!)
+            # Step 4A: Render Vertical 9:16 Clips into Drawer 3 (3_VIDEO_XUAT_RA/1_Shorts_Doc_9_16)
+            vert_dir = get_vertical_clips_dir(self.cfg)
+            horiz_dir = get_horizontal_clips_dir(self.cfg)
             clips_created = 0
             stopped_by_cap = False
             if ecfg.get("create_vertical", True):
@@ -395,7 +414,7 @@ class StudioPipeline:
 
                     self.current_state = "rendering_vertical"
                     self.current_job = f"Render clip dọc {i}/{len(v_items)}: {clip_title[:40]}"
-                    out_file = data_dir / "clips" / "vertical" / f"src{src_id}_v{i}_{int(time.time())}.mp4"
+                    out_file = vert_dir / f"src{src_id}_v{i}_{int(time.time())}.mp4"
                     with self.gpu_lock:
                         out_path, layout_used = self.editor.render_vertical_clip(
                             video_path=video_path,
@@ -424,7 +443,7 @@ class StudioPipeline:
                     )
                     clips_created += 1
 
-            # Step 4B: Render Horizontal 16:9 Long Video (if still under the 5-clip cap)
+            # Step 4B: Render Horizontal 16:9 Long Video into Drawer 3 (3_VIDEO_XUAT_RA/2_Video_Ngang_16_9)
             h_plan = plan.get("horizontal_video") or {}
             full_before_h, cur_unpub, max_unpub = self.is_queue_full()
             if full_before_h and not stopped_by_cap and ecfg.get("create_horizontal", True):
@@ -449,13 +468,13 @@ class StudioPipeline:
                             }
                         )
                 if valid_segs:
-                    h_title = (h_plan.get("title") or f"Tổng hợp Highlight - {title}").strip()[:95]
+                    h_title = (h_plan.get("title") or f"Tổng hợp - {title}").strip()[:95]
                     h_summary = (h_plan.get("summary") or h_plan.get("description") or "").strip()
                     h_tags = h_plan.get("hashtags") or ["#vtubervn", "#highlight", "#livestream"]
 
                     self.current_state = "rendering_horizontal"
                     self.current_job = f"Render video dài 16:9 (YT & FB): {h_title[:45]}"
-                    out_file = data_dir / "clips" / "horizontal" / f"src{src_id}_h1_{int(time.time())}.mp4"
+                    out_file = horiz_dir / f"src{src_id}_h1_{int(time.time())}.mp4"
                     with self.gpu_lock:
                         out_path, intro_offset_sec = self.editor.render_horizontal_compilation(
                             video_path=video_path,

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from app.config import get_data_dir, get_ssd_dir
+from app.config import get_data_dir, get_ssd_dir, get_temp_dir
 from app.database import Database
 
 
@@ -94,21 +94,21 @@ class DiskGuard:
         """
         freed = 0
 
-        # 1. Clear temporary render/audio/Discord preview scratch files on HDD
-        temp_dir = self.data_dir / "temp"
-        if temp_dir.exists():
-            for p in temp_dir.glob("*"):
-                try:
-                    if p.is_file():
-                        size = p.stat().st_size
-                        p.unlink(missing_ok=True)
-                        freed += size
-                    elif p.is_dir():
-                        dir_size = sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
-                        shutil.rmtree(p, ignore_errors=True)
-                        freed += dir_size
-                except OSError:
-                    pass
+        # 1. Clear temporary render/audio/Discord preview scratch files on HDD (hidden cache + legacy temp)
+        for temp_dir in (get_temp_dir(self.cfg), self.data_dir / "temp"):
+            if temp_dir.exists():
+                for p in temp_dir.glob("*"):
+                    try:
+                        if p.is_file():
+                            size = p.stat().st_size
+                            p.unlink(missing_ok=True)
+                            freed += size
+                        elif p.is_dir():
+                            dir_size = sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+                            shutil.rmtree(p, ignore_errors=True)
+                            freed += dir_size
+                    except OSError:
+                        pass
 
         # 2. Delete already-processed downloaded YouTube VODs
         if self.cfg["storage"].get("delete_downloaded_vod_after_process", True):
